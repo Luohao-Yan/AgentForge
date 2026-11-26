@@ -111,6 +111,7 @@ export const ES_MESSAGES: Record<string, string> = {
   "Almost ready…": "Casi listo…",
   "AgentForge is ready.": "AgentForge está listo.",
   "{size} downloaded": "{size} descargados",
+  "{done} of {total}": "{done} de {total}",
   "Connecting…": "Conectando…",
   "Checking…": "Comprobando…",
   "AgentForge answered at {url}.": "AgentForge respondió en {url}.",

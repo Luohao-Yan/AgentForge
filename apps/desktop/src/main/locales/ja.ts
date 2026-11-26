@@ -103,6 +103,7 @@ export const JA_MESSAGES: Record<string, string> = {
   "Almost ready…": "まもなく完了…",
   "AgentForge is ready.": "AgentForgeの準備ができました。",
   "{size} downloaded": "{size}ダウンロード済み",
+  "{done} of {total}": "{done} / {total}",
   "Connecting…": "接続しています…",
   "Checking…": "確認しています…",
   "AgentForge answered at {url}.": "AgentForgeが{url}で応答しました。",

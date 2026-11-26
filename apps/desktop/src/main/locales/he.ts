@@ -99,6 +99,7 @@ export const HE_MESSAGES: Record<string, string> = {
   "Almost ready…": "כמעט מוכן…",
   "AgentForge is ready.": "AgentForge מוכן.",
   "{size} downloaded": "הורדו {size}",
+  "{done} of {total}": "{done} מתוך {total}",
   "Connecting…": "מתחבר…",
   "Checking…": "בודק…",
   "AgentForge answered at {url}.": "AgentForge הגיב בכתובת {url}.",

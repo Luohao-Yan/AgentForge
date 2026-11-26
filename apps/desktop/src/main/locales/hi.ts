@@ -99,6 +99,7 @@ export const HI_MESSAGES: Record<string, string> = {
   "Almost ready…": "लगभग तैयार…",
   "AgentForge is ready.": "AgentForge तैयार है।",
   "{size} downloaded": "{size} डाउनलोड हुआ",
+  "{done} of {total}": "{total} में से {done}",
   "Connecting…": "कनेक्ट हो रहा है…",
   "Checking…": "जाँच हो रही है…",
   "AgentForge answered at {url}.": "AgentForge ने {url} पर जवाब दिया।",

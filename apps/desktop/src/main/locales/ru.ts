@@ -102,6 +102,7 @@ export const RU_MESSAGES: Record<string, string> = {
   "Almost ready…": "Почти готово…",
   "AgentForge is ready.": "AgentForge готов.",
   "{size} downloaded": "Загружено {size}",
+  "{done} of {total}": "{done} из {total}",
   "Connecting…": "Подключение…",
   "Checking…": "Проверка…",
   "AgentForge answered at {url}.": "AgentForge ответил по адресу {url}.",

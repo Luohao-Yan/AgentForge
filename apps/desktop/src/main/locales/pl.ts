@@ -112,6 +112,7 @@ export const PL_MESSAGES: Record<string, string> = {
   "Almost ready…": "Prawie gotowe…",
   "AgentForge is ready.": "AgentForge jest gotowe.",
   "{size} downloaded": "Pobrano {size}",
+  "{done} of {total}": "{done} z {total}",
   "Connecting…": "Łączenie…",
   "Checking…": "Sprawdzanie…",
   "AgentForge answered at {url}.": "AgentForge odpowiedziało pod adresem {url}.",

@@ -340,7 +340,7 @@ export function GroupPanel({
           {name}
         </span>
         <Button
-          variant="ghost"
+          variant="floating"
           size="icon"
           aria-label={t`Close panel`}
           disabled={saving}

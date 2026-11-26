@@ -101,6 +101,7 @@ export const KO_MESSAGES: Record<string, string> = {
   "Almost ready…": "거의 완료…",
   "AgentForge is ready.": "AgentForge가 준비되었습니다.",
   "{size} downloaded": "{size} 다운로드됨",
+  "{done} of {total}": "{total} 중 {done}",
   "Connecting…": "연결 중…",
   "Checking…": "확인 중…",
   "AgentForge answered at {url}.": "AgentForge가 {url}에서 응답했습니다.",

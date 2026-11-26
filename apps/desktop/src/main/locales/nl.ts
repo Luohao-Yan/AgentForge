@@ -101,6 +101,7 @@ export const NL_MESSAGES: Record<string, string> = {
   "Almost ready…": "Bijna klaar…",
   "AgentForge is ready.": "AgentForge is klaar.",
   "{size} downloaded": "{size} gedownload",
+  "{done} of {total}": "{done} van {total}",
   "Connecting…": "Verbinden…",
   "Checking…": "Controleren…",
   "AgentForge answered at {url}.": "AgentForge antwoordde op {url}.",

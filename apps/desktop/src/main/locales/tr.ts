@@ -101,6 +101,7 @@ export const TR_MESSAGES: Record<string, string> = {
   "Almost ready…": "Neredeyse hazır…",
   "AgentForge is ready.": "AgentForge hazır.",
   "{size} downloaded": "{size} indirildi",
+  "{done} of {total}": "{total} içinden {done}",
   "Connecting…": "Bağlanıyor…",
   "Checking…": "Denetleniyor…",
   "AgentForge answered at {url}.": "AgentForge {url} adresinde yanıt verdi.",
