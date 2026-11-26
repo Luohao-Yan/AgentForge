@@ -346,6 +346,12 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["bots/remove", { botId: "missing-bot" }],
       ["bots/removePreview", { botId: "missing-bot" }],
       ["bots/importCreate"],
+      [
+        "bots/importMany",
+        {
+          agents: [{ importKey: "import-key-1", files: [{ path: "SOUL.md", content: "Calm." }] }],
+        },
+      ],
       ["bots/importSetupState"],
       ["bots/templates"],
       ["bots/createFromTemplate", { templateId: "morning-briefing", version: 1 }],
@@ -441,6 +447,8 @@ describeWithDatabase("API authorization and resource isolation", () => {
       ["computer/screenUrl", { botId: "missing-bot" }],
       ["computer/preview", { botId: "missing-bot" }],
       ["computer/heartbeat", { botId: "missing-bot" }],
+      ["computer/find", { botId: "missing-bot", text: "Save" }],
+      ["computer/zoom", { botId: "missing-bot", region: { x: 0, y: 0, w: 10, h: 10 } }],
       ["computer/recover"],
       ["computer/reset"],
       ["computer/update"],
