@@ -305,6 +305,7 @@ export async function lockAndLoadGroupMembers(
     name: member.bot.name,
     color: member.bot.color,
     avatarSet: resolveBotAvatarSet(member.bot.avatarSet),
+    role: member.role,
   }));
 }
 
@@ -395,6 +396,7 @@ export async function resolveThreadTarget(
       name: member.bot.name,
       color: member.bot.color,
       avatarSet: resolveBotAvatarSet(member.bot.avatarSet),
+      role: member.role,
     }));
     return {
       kind: "group",

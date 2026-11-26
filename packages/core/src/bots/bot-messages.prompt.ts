@@ -1,5 +1,5 @@
 import type { BotMessageIntent } from "@rakazo/contracts";
-import { BOT_DESCRIPTION_MAX_LENGTH } from "@rakazo/contracts";
+import { BOT_DESCRIPTION_MAX_LENGTH, GROUP_MEMBER_ROLE_MAX_LENGTH } from "@rakazo/contracts";
 import { truncatePlainText } from "../messages/markdown-plain.js";
 import { escapePromptData } from "../primitives/prompt-data.js";
 import type { BotAddress } from "./bot-messages.js";
@@ -13,6 +13,10 @@ export function formatBotRosterLines(bots: readonly BotAddress[]): string[] {
   let descriptionBudget = BOT_DIRECTORY_DESCRIPTIONS_MAX_LENGTH;
   return bots.map((bot) => {
     const name = escapeDirectoryField(bot.name.trim());
+    const rawRole = bot.role?.trim();
+    const role = rawRole
+      ? escapeDirectoryField(truncatePlainText(rawRole, GROUP_MEMBER_ROLE_MAX_LENGTH))
+      : undefined;
     const rawDescription = bot.description?.trim();
     let description: string | undefined;
     if (rawDescription && descriptionBudget > 0) {
@@ -27,7 +31,7 @@ export function formatBotRosterLines(bots: readonly BotAddress[]): string[] {
         description = escaped;
       }
     }
-    return `- ${name} (id: ${bot.id})${description ? `: ${description}` : ""}`;
+    return `- ${name} (id: ${bot.id})${role ? ` [role: ${role}]` : ""}${description ? `: ${description}` : ""}`;
   });
 }
 

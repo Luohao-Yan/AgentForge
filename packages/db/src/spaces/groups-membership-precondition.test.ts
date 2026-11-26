@@ -28,6 +28,7 @@ function fixture(activeIds: string[]) {
   const write = vi.fn().mockResolvedValue({});
   const remove = vi.fn().mockResolvedValue({ count: 2 });
   const create = vi.fn().mockResolvedValue({ count: 3 });
+  const update = vi.fn().mockResolvedValue({});
   const read = vi.fn(async () => {
     expect(lock).toHaveBeenCalledOnce();
     return {
@@ -42,14 +43,20 @@ function fixture(activeIds: string[]) {
       update: write,
       findFirstOrThrow: vi.fn().mockResolvedValue(record),
     },
-    chatGroupMember: { deleteMany: remove, createMany: create },
+    chatGroupMember: { deleteMany: remove, createMany: create, update },
     message: { findMany: vi.fn(async () => []) },
   };
   const prisma = {
     bot: { findMany: vi.fn().mockResolvedValue(owned) },
     $transaction: async (run: (client: typeof tx) => unknown) => run(tx),
   };
-  return { repos: createGroupRepos(prisma as unknown as PrismaClient), write, remove, create };
+  return {
+    repos: createGroupRepos(prisma as unknown as PrismaClient),
+    write,
+    remove,
+    create,
+    update,
+  };
 }
 
 describe("membership replacement precondition", () => {
@@ -89,5 +96,34 @@ describe("membership replacement precondition", () => {
     expect(result.group.members.map((member) => member.botId)).toEqual(["a", "b", "c"]);
     expect(result.cancelledRunIds).toEqual([]);
     expect(f.create).toHaveBeenCalledOnce();
+  });
+
+  it("updates roles without replacing membership", async () => {
+    const f = fixture(["a", "b"]);
+    await f.repos.updateGroup(actor, {
+      groupId: "group-1",
+      roles: { a: "Leads the work", b: "Reviews" },
+    });
+    expect(f.update).toHaveBeenNthCalledWith(1, {
+      where: { groupId_botId: { groupId: "group-1", botId: "a" } },
+      data: { role: "Leads the work" },
+    });
+    expect(f.update).toHaveBeenNthCalledWith(2, {
+      where: { groupId_botId: { groupId: "group-1", botId: "b" } },
+      data: { role: "Reviews" },
+    });
+    expect(f.remove).not.toHaveBeenCalled();
+    expect(f.create).not.toHaveBeenCalled();
+  });
+
+  it("rejects a role for a bot outside the group", async () => {
+    const f = fixture(["a", "b"]);
+    await expect(
+      f.repos.updateGroup(actor, {
+        groupId: "group-1",
+        roles: { other: "Leads the work" },
+      }),
+    ).rejects.toThrow("outside the group");
+    expect(f.update).not.toHaveBeenCalled();
   });
 });

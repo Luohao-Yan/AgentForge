@@ -39,6 +39,7 @@ export default function GroupSettingsScreen() {
   const [group, setGroup] = useState<MobileGroup | null>(null);
   const [bots, setBots] = useState<MobileBot[]>([]);
   const [name, setName] = useState("");
+  const [roles, setRoles] = useState<Record<string, string>>({});
   const deselected = useRef(new Set<string>());
   // The group as last read, which edits made since are kept over.
   const baseline = useRef<MobileGroup | null>(null);
@@ -108,6 +109,13 @@ export default function GroupSettingsScreen() {
             ]),
           ],
     );
+    setRoles((current) => {
+      const next = { ...current };
+      for (const member of nextGroup.members) {
+        if (!(member.botId in next)) next[member.botId] = member.role ?? "";
+      }
+      return next;
+    });
     setBots(nextBots.filter((bot) => !bot.archivedAt));
   }, [
     groupsQuery.isFetchedAfterMount,
@@ -120,10 +128,16 @@ export default function GroupSettingsScreen() {
   const saving = useSave({
     target,
     save: async (
-      input: { groupId: string; name?: string; botIds?: string[]; expectedBotIds?: string[] },
+      input: {
+        groupId: string;
+        name?: string;
+        botIds?: string[];
+        roles?: Record<string, string>;
+        expectedBotIds?: string[];
+      },
       send,
     ) => {
-      if (input.name || input.botIds) await send("groups/update", input);
+      if (input.name || input.botIds || input.roles) await send("groups/update", input);
     },
     onSaved: () => router.back(),
     // Each failed save is read out, so a repeat of the same failure is heard again.
@@ -149,6 +163,7 @@ export default function GroupSettingsScreen() {
       groupId: string;
       name?: string;
       botIds?: string[];
+      roles?: Record<string, string>;
       expectedBotIds?: string[];
     } = { groupId };
     if (name.trim() !== group.name) input.name = name.trim();
@@ -157,6 +172,15 @@ export default function GroupSettingsScreen() {
       input.botIds = selected;
       input.expectedBotIds = group.members.map((member) => member.botId);
     }
+    const currentRoles = Object.fromEntries(
+      group.members.map((member) => [member.botId, member.role ?? ""]),
+    );
+    const changedRoles = Object.fromEntries(
+      Object.entries(roles).filter(
+        ([botId, role]) => selected.includes(botId) && currentRoles[botId] !== role,
+      ),
+    );
+    if (Object.keys(changedRoles).length > 0) input.roles = changedRoles;
     saving.run(input);
   }
 
@@ -197,6 +221,8 @@ export default function GroupSettingsScreen() {
             key={group.id}
             bots={bots}
             selected={selected}
+            roles={roles}
+            onRoleChange={(botId, role) => setRoles((current) => ({ ...current, [botId]: role }))}
             onChange={(next) => {
               for (const id of selected) {
                 if (!next.includes(id)) deselected.current.add(id);

@@ -1,6 +1,11 @@
 import { Trans, useLingui } from "@lingui/react/macro";
 import type { Bot, Group } from "@rakazo/contracts";
-import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, GROUP_NAME_MAX_LENGTH } from "@rakazo/contracts";
+import {
+  GROUP_MEMBER_MAX,
+  GROUP_MEMBER_MIN,
+  GROUP_MEMBER_ROLE_MAX_LENGTH,
+  GROUP_NAME_MAX_LENGTH,
+} from "@rakazo/contracts";
 import {
   BotAvatar,
   Button,
@@ -38,12 +43,16 @@ function MemberPicker({
   bots,
   selected,
   onChange,
+  roles,
+  onRoleChange,
   onOpenBot,
   initiallyExpanded = false,
 }: {
   bots: Bot[];
   selected: string[];
   onChange: (selected: string[]) => void;
+  roles: Record<string, string>;
+  onRoleChange: (botId: string, role: string) => void;
   onOpenBot?: (botId: string) => void;
   initiallyExpanded?: boolean;
 }) {
@@ -112,35 +121,43 @@ function MemberPicker({
         {visible.map((bot) => {
           const checked = selected.includes(bot.id);
           return (
-            <div
-              key={bot.id}
-              className={`flex w-full items-center rounded-xl px-2.5 py-2.5 ${
-                checked ? "bg-accent" : "hover:bg-accent"
-              }`}
-            >
-              <button
-                type="button"
-                onClick={() => onOpenBot?.(bot.id)}
-                className="flex min-w-0 flex-1 items-center gap-3 text-start"
-              >
-                <BotAvatar
-                  avatarSet={bot.avatarSet}
-                  color={bot.color}
-                  identity={bot.id}
-                  size={32}
-                  status={bot.status}
+            <div key={bot.id} className={`rounded-xl ${checked ? "bg-accent" : "hover:bg-accent"}`}>
+              <div className="flex w-full items-center px-2.5 py-2.5">
+                <button
+                  type="button"
+                  onClick={() => onOpenBot?.(bot.id)}
+                  className="flex min-w-0 flex-1 items-center gap-3 text-start"
+                >
+                  <BotAvatar
+                    avatarSet={bot.avatarSet}
+                    color={bot.color}
+                    identity={bot.id}
+                    size={32}
+                    status={bot.status}
+                  />
+                  <span className="flex-1 text-body-lg text-foreground" dir="auto">
+                    {bot.name}
+                  </span>
+                </button>
+                <Checkbox
+                  checked={checked}
+                  aria-label={
+                    checked ? t`Remove ${bot.name} from the group` : t`Add ${bot.name} to the group`
+                  }
+                  onCheckedChange={() => toggle(bot.id)}
                 />
-                <span className="flex-1 text-body-lg text-foreground" dir="auto">
-                  {bot.name}
-                </span>
-              </button>
-              <Checkbox
-                checked={checked}
-                aria-label={
-                  checked ? t`Remove ${bot.name} from the group` : t`Add ${bot.name} to the group`
-                }
-                onCheckedChange={() => toggle(bot.id)}
-              />
+              </div>
+              {checked ? (
+                <div className="px-3 pb-3">
+                  <Input
+                    value={roles[bot.id] ?? ""}
+                    onChange={(event) => onRoleChange(bot.id, event.target.value)}
+                    placeholder={t`What ${bot.name} handles in this group`}
+                    aria-label={t`Role for ${bot.name}`}
+                    maxLength={GROUP_MEMBER_ROLE_MAX_LENGTH}
+                  />
+                </div>
+              ) : null}
             </div>
           );
         })}
@@ -162,13 +179,18 @@ export function CreateGroupForm({
 }: {
   bots: Bot[];
   onCancel: () => void;
-  onCreate: (input: { name: string; botIds: string[] }) => Promise<void>;
+  onCreate: (input: {
+    name: string;
+    botIds: string[];
+    roles?: Record<string, string>;
+  }) => Promise<void>;
   onOpenBot?: (botId: string) => void;
 }) {
   const { t } = useLingui();
   const nameId = useId();
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
+  const [roles, setRoles] = useState<Record<string, string>>({});
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -177,7 +199,7 @@ export function CreateGroupForm({
     setSubmitting(true);
     setError(null);
     try {
-      await onCreate({ name: name.trim(), botIds: selected });
+      await onCreate({ name: name.trim(), botIds: selected, roles });
     } catch (cause) {
       setError(errorText(cause, t`Could not create group`));
     } finally {
@@ -221,6 +243,8 @@ export function CreateGroupForm({
         bots={bots}
         selected={selected}
         onChange={setSelected}
+        roles={roles}
+        onRoleChange={(botId, role) => setRoles((current) => ({ ...current, [botId]: role }))}
         onOpenBot={onOpenBot}
         initiallyExpanded
       />
@@ -254,7 +278,11 @@ export function GroupPanel({
 }: {
   group: Group;
   bots: Bot[];
-  onSave: (input: { name?: string; botIds?: string[] }) => Promise<void>;
+  onSave: (input: {
+    name?: string;
+    botIds?: string[];
+    roles?: Record<string, string>;
+  }) => Promise<void>;
   onRemove: () => Promise<void>;
   onClose: () => void;
   onOpenBot?: (botId: string) => void;
@@ -266,6 +294,9 @@ export function GroupPanel({
   const [tab, setTab] = useState<GroupPanelTab>("files");
   const [name, setName] = useState(group.name);
   const [selected, setSelected] = useState(group.members.map((member) => member.botId));
+  const [roles, setRoles] = useState<Record<string, string>>(() =>
+    Object.fromEntries(group.members.map((member) => [member.botId, member.role ?? ""])),
+  );
   // The panel can open on a cached group. A refreshed one replaces whatever was not edited, so a
   // save does not send the cached name or members back as a change.
   const [shownGroup, setShownGroup] = useState(group);
@@ -276,6 +307,13 @@ export function GroupPanel({
     if (sameMembers(selected, shownMembers)) {
       setSelected(group.members.map((member) => member.botId));
     }
+    setRoles((current) => {
+      const next = { ...current };
+      for (const member of group.members) {
+        if (!(member.botId in next)) next[member.botId] = member.role ?? "";
+      }
+      return next;
+    });
   }
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -308,6 +346,14 @@ export function GroupPanel({
     if (saving) return;
     setSaving(true);
     setError(null);
+    const currentRoles = Object.fromEntries(
+      group.members.map((member) => [member.botId, member.role ?? ""]),
+    );
+    const changedRoles = Object.fromEntries(
+      Object.entries(roles).filter(
+        ([botId, role]) => selected.includes(botId) && currentRoles[botId] !== role,
+      ),
+    );
     try {
       await onSave({
         name: name.trim() !== group.name ? name.trim() : undefined,
@@ -317,6 +363,7 @@ export function GroupPanel({
         )
           ? undefined
           : selected,
+        roles: Object.keys(changedRoles).length > 0 ? changedRoles : undefined,
       });
     } catch (cause) {
       setError(errorText(cause, t`Could not save group`));
@@ -387,6 +434,8 @@ export function GroupPanel({
             bots={bots}
             selected={selected}
             onChange={setSelected}
+            roles={roles}
+            onRoleChange={(botId, role) => setRoles((current) => ({ ...current, [botId]: role }))}
             onOpenBot={onOpenBot}
           />
           <Button

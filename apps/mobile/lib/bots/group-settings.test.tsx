@@ -66,8 +66,30 @@ vi.mock("react-native", () => {
 });
 vi.mock("../../components/native/glass-title", () => ({ glassHeaderOptions: () => ({}) }));
 vi.mock("../../components/bots/bot-member-picker", () => ({
-  BotMemberPicker: ({ selected, disabled }: { selected: string[]; disabled?: boolean }) => (
-    <output data-disabled={String(Boolean(disabled))}>{selected.join(",")}</output>
+  BotMemberPicker: ({
+    selected,
+    disabled,
+    roles,
+    onRoleChange,
+  }: {
+    selected: string[];
+    disabled?: boolean;
+    roles?: Record<string, string>;
+    onRoleChange?: (botId: string, role: string) => void;
+  }) => (
+    <div>
+      <output data-disabled={String(Boolean(disabled))}>{selected.join(",")}</output>
+      {onRoleChange
+        ? selected.map((botId) => (
+            <input
+              key={botId}
+              aria-label={`Role for ${botId}`}
+              value={roles?.[botId] ?? ""}
+              onChange={(event) => onRoleChange(botId, event.target.value)}
+            />
+          ))
+        : null}
+    </div>
   ),
 }));
 vi.mock("../../components/native/native-action-button", () => ({
@@ -170,6 +192,27 @@ it("shows a failed save and offers Save again", async () => {
   expect(announce).toHaveBeenCalledExactlyOnceWith("Name taken");
   expect(button("Save")!.disabled).toBe(false);
   expect(router.back).not.toHaveBeenCalled();
+});
+
+it("saves a member's role without replacing the roster", async () => {
+  await act(async () => root.render(<GroupSettingsScreen />));
+  const role = container.querySelector<HTMLInputElement>('input[aria-label="Role for bot-1"]')!;
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")!.set!.call(
+      role,
+      "Leads the work",
+    );
+    role.dispatchEvent(new Event("input", { bubbles: true }));
+  });
+  await act(async () => button("Save")!.click());
+  expect(writes("groups/update")).toEqual([
+    [
+      "groups/update",
+      { groupId: "group-1", roles: { "bot-1": "Leads the work" } },
+      expect.anything(),
+    ],
+  ]);
+  await act(async () => write.resolve({}));
 });
 
 it("keeps an edited name when the group is read again", async () => {

@@ -260,7 +260,7 @@ export async function loadGroupContext(
   if (!group) return undefined;
   return renderGroupMembersContext(
     group.name,
-    group.members.map((member) => member.bot),
+    group.members.map((member) => ({ ...member.bot, role: member.role })),
     self,
     sharedSpace,
   );

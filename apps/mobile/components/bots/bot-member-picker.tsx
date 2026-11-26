@@ -1,6 +1,10 @@
 import { ph } from "@lingui/core/macro";
 import { useLingui } from "@lingui/react/macro";
-import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN } from "@rakazo/contracts";
+import {
+  GROUP_MEMBER_MAX,
+  GROUP_MEMBER_MIN,
+  GROUP_MEMBER_ROLE_MAX_LENGTH,
+} from "@rakazo/contracts";
 import { useState } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View } from "react-native";
 import type { MobileBot } from "../../lib/api/mobile-types";
@@ -13,6 +17,8 @@ export function BotMemberPicker({
   bots,
   selected,
   onChange,
+  roles,
+  onRoleChange,
   onOpenBot,
   disabled = false,
   initiallyExpanded = false,
@@ -20,6 +26,8 @@ export function BotMemberPicker({
   bots: MobileBot[];
   selected: string[];
   onChange: (botIds: string[]) => void;
+  roles?: Record<string, string>;
+  onRoleChange?: (botId: string, role: string) => void;
   /** Makes each bot's avatar and name open that bot; the switch still edits membership. */
   onOpenBot?: (bot: MobileBot) => void;
   disabled?: boolean;
@@ -88,30 +96,51 @@ export function BotMemberPicker({
             </>
           );
           return (
-            <View key={bot.id} style={styles.row}>
-              {onOpenBot ? (
-                <Pressable
-                  accessibilityRole="button"
+            <View key={bot.id}>
+              <View style={styles.row}>
+                {onOpenBot ? (
+                  <Pressable
+                    accessibilityRole="button"
+                    accessibilityLabel={bot.name}
+                    disabled={disabled}
+                    onPress={() => onOpenBot(bot)}
+                    style={({ pressed }) => [styles.identity, { opacity: pressed ? 0.6 : 1 }]}
+                  >
+                    {identity}
+                  </Pressable>
+                ) : (
+                  identity
+                )}
+                <NativeSwitch
                   accessibilityLabel={bot.name}
-                  disabled={disabled}
-                  onPress={() => onOpenBot(bot)}
-                  style={({ pressed }) => [styles.identity, { opacity: pressed ? 0.6 : 1 }]}
-                >
-                  {identity}
-                </Pressable>
-              ) : (
-                identity
-              )}
-              <NativeSwitch
-                accessibilityLabel={bot.name}
-                disabled={disabled || (!checked && selected.length >= GROUP_MEMBER_MAX)}
-                onValueChange={(next) => {
-                  if (next && selected.length >= GROUP_MEMBER_MAX) return;
-                  setEverPicked((current) => new Set(current).add(bot.id));
-                  onChange(next ? [...selected, bot.id] : selected.filter((id) => id !== bot.id));
-                }}
-                value={checked}
-              />
+                  disabled={disabled || (!checked && selected.length >= GROUP_MEMBER_MAX)}
+                  onValueChange={(next) => {
+                    if (next && selected.length >= GROUP_MEMBER_MAX) return;
+                    setEverPicked((current) => new Set(current).add(bot.id));
+                    onChange(next ? [...selected, bot.id] : selected.filter((id) => id !== bot.id));
+                  }}
+                  value={checked}
+                />
+              </View>
+              {checked && onRoleChange ? (
+                <TextInput
+                  value={roles?.[bot.id] ?? ""}
+                  onChangeText={(role) => onRoleChange(bot.id, role)}
+                  placeholder={t`What ${bot.name} handles in this group`}
+                  placeholderTextColor={tokens.faintForeground}
+                  accessibilityLabel={t`Role for ${bot.name}`}
+                  maxLength={GROUP_MEMBER_ROLE_MAX_LENGTH}
+                  style={{
+                    marginTop: 2,
+                    marginBottom: 10,
+                    backgroundColor: native.fill,
+                    borderRadius: 11,
+                    padding: 10,
+                    color: tokens.foreground,
+                    fontSize: 15,
+                  }}
+                />
+              ) : null}
             </View>
           );
         })}

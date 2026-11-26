@@ -245,6 +245,29 @@ describe("GroupPanel", () => {
     expect(onSave).toHaveBeenCalledWith({ name: "My edit", botIds: undefined });
   });
 
+  it("saves a member's group role without replacing the roster", async () => {
+    const onSave = vi.fn(async () => undefined);
+    await render({ onSave });
+    await click("Settings");
+    const role = container.querySelector<HTMLInputElement>(
+      'input[aria-label="Role for Researcher"]',
+    );
+    expect(role).not.toBeNull();
+    await act(async () => {
+      Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+        role,
+        "Leads research",
+      );
+      role!.dispatchEvent(new Event("input", { bubbles: true }));
+    });
+    await click("Save");
+    expect(onSave).toHaveBeenCalledWith({
+      name: undefined,
+      botIds: undefined,
+      roles: { "bot-1": "Leads research" },
+    });
+  });
+
   it("closes from the header button", async () => {
     const { onClose } = await render();
     await click("Close panel");

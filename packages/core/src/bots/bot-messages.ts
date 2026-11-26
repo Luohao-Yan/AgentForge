@@ -21,6 +21,8 @@ export interface BotAddress {
   id: string;
   name: string;
   description?: string;
+  /** What this bot handles inside the group being rendered; absent outside a group. */
+  role?: string;
 }
 
 export function clampBotMessage(text: string): string {

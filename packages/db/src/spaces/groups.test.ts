@@ -18,8 +18,12 @@ describe("listSpaceGroupsForSpaces", () => {
           reads: [{ unread: true, snoozedUntil: new Date("2026-08-21T09:00:00.000Z") }],
         },
         members: [
-          { bot: { id: "bot-1", name: "Triage", color: "#111", runs: [] } },
           {
+            role: "Routes incoming tickets",
+            bot: { id: "bot-1", name: "Triage", color: "#111", runs: [] },
+          },
+          {
+            role: "Answers customers",
             bot: {
               id: "bot-2",
               name: "Responder",
@@ -57,12 +61,20 @@ describe("listSpaceGroupsForSpaces", () => {
         pinned: true,
         sectionId: null,
         members: [
-          { botId: "bot-1", name: "Triage", color: "#111", avatarSet: "organic", status: "idle" },
+          {
+            botId: "bot-1",
+            name: "Triage",
+            color: "#111",
+            avatarSet: "organic",
+            role: "Routes incoming tickets",
+            status: "idle",
+          },
           {
             botId: "bot-2",
             name: "Responder",
             color: "#222",
             avatarSet: "organic",
+            role: "Answers customers",
             status: "running",
           },
         ],
@@ -401,8 +413,8 @@ describe("createGroup", () => {
       updatedAt: new Date("2026-10-10T00:00:00.000Z"),
       thread: { id: "thread-1", reads: [{ unread: false }], messages: [] },
       members: [
-        { bot: { id: "lead", name: "Lead", color: "#111", runs: [] } },
-        { bot: { id: "build", name: "Build", color: "#222", runs: [] } },
+        { role: "Leads triage", bot: { id: "lead", name: "Lead", color: "#111", runs: [] } },
+        { role: "Builds", bot: { id: "build", name: "Build", color: "#222", runs: [] } },
       ],
     };
     const tx = {
@@ -442,10 +454,16 @@ describe("createGroup", () => {
     const group = await createGroupRepos(prisma).createGroup(actor, {
       name: "Support crew",
       botIds: ["lead", "build"],
+      roles: { lead: "Leads triage", build: "Builds" },
     });
 
-    const rows = createMany.mock.calls[0]![0].data as Array<{ botId: string; createdAt: Date }>;
+    const rows = createMany.mock.calls[0]![0].data as Array<{
+      botId: string;
+      role: string;
+      createdAt: Date;
+    }>;
     expect(rows.map((row) => row.botId)).toEqual(["lead", "build"]);
+    expect(rows.map((row) => row.role)).toEqual(["Leads triage", "Builds"]);
     expect(rows[0]!.createdAt.getTime()).toBeLessThan(rows[1]!.createdAt.getTime());
     expect(tx.chatGroup.findFirstOrThrow).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -457,6 +475,7 @@ describe("createGroup", () => {
       }),
     );
     expect(group.members.map((member) => member.botId)).toEqual(["lead", "build"]);
+    expect(group.members.map((member) => member.role)).toEqual(["Leads triage", "Builds"]);
   });
 });
 

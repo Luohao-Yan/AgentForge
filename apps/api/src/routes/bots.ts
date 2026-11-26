@@ -762,6 +762,11 @@ export function botsRoutes(ctx: RouterContext) {
         return groupRepos.createGroup(context.actor, {
           name: duplicateBotName(source.name),
           botIds: source.members.flatMap((member) => (member.bot ? [member.bot.id] : [])),
+          roles: Object.fromEntries(
+            source.members.flatMap((member) =>
+              member.bot ? [[member.bot.id, member.role ?? ""] as const] : [],
+            ),
+          ),
         });
       }),
       update: authed.groups.update.handler(async ({ context, input }) => {

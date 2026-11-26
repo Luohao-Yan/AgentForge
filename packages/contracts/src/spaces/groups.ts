@@ -8,6 +8,8 @@ export const GroupMemberSchema = z.object({
   name: z.string(),
   color: z.string(),
   avatarSet: BotAvatarSetSchema.optional(),
+  /** What this bot handles inside this group. Empty when the group never set one. */
+  role: z.string().optional(),
   status: z.string().optional(),
 });
 export type GroupMember = z.infer<typeof GroupMemberSchema>;
@@ -15,6 +17,11 @@ export type GroupMember = z.infer<typeof GroupMemberSchema>;
 export const GROUP_MEMBER_MIN = 2;
 export const GROUP_MEMBER_MAX = 10;
 export const GROUP_NAME_MAX_LENGTH = 80;
+export const GROUP_MEMBER_ROLE_MAX_LENGTH = 200;
+
+/** Per-bot responsibilities inside one group, keyed by bot id. */
+export const GroupRolesSchema = z.record(Id, z.string().trim().max(GROUP_MEMBER_ROLE_MAX_LENGTH));
+export type GroupRoles = z.infer<typeof GroupRolesSchema>;
 
 /** Preserve pick order and the group name limit without splitting a surrogate pair. */
 export function defaultGroupName(names: readonly string[]): string {
@@ -50,6 +57,7 @@ const GroupBotIds = z
 export const CreateGroupInput = z.object({
   name: z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH),
   botIds: GroupBotIds,
+  roles: GroupRolesSchema.optional(),
 });
 export type CreateGroupInput = z.infer<typeof CreateGroupInput>;
 
@@ -57,6 +65,7 @@ export const UpdateGroupInput = z.object({
   groupId: Id,
   name: z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH).optional(),
   botIds: GroupBotIds.optional(),
+  roles: GroupRolesSchema.optional(),
   /** Reject a membership replacement when another client changed the active roster. */
   expectedBotIds: z.array(Id).max(GROUP_MEMBER_MAX).optional(),
   pinned: z.boolean().optional(),

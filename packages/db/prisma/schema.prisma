@@ -1179,6 +1179,8 @@ model ChatGroupMember {
   group     ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
   botId     String
   bot       Bot       @relation(fields: [botId], references: [id], onDelete: NoAction)
+  /// What this bot handles inside this group; empty when the group never set one.
+  role      String    @default("")
   createdAt DateTime  @default(now())
 
   @@unique([groupId, botId])

@@ -38,6 +38,7 @@ type GroupRecord = {
     messages: Array<{ blocks: unknown }>;
   } | null;
   members: Array<{
+    role: string;
     bot: {
       id: string;
       name: string;
@@ -64,11 +65,12 @@ function presentMembers<T extends { bot: object | null }>(members: T[]) {
 }
 
 function mapGroupMembers(members: GroupRecord["members"]): GroupMember[] {
-  return presentMembers(members).map(({ bot }) => ({
+  return presentMembers(members).map(({ bot, role }) => ({
     botId: bot.id,
     name: bot.name,
     color: bot.color,
     avatarSet: resolveBotAvatarSet(bot.avatarSet),
+    role,
     status: primaryActiveRun(bot.runs)?.status ?? "idle",
   }));
 }
@@ -152,10 +154,16 @@ async function assertSpaceBots(
  * timestamp, so ties would come back in whatever order Postgres happens to return them:
  * one millisecond per member keeps the caller's order authoritative.
  */
-function memberRowsInOrder(groupId: string, botIds: string[], base = Date.now()) {
+function memberRowsInOrder(
+  groupId: string,
+  botIds: string[],
+  roles: Record<string, string> = {},
+  base = Date.now(),
+) {
   return botIds.map((botId, index) => ({
     groupId,
     botId,
+    role: roles[botId] ?? "",
     createdAt: new Date(base + index),
   }));
 }
@@ -403,7 +411,10 @@ export function createGroupRepos(prisma: PrismaClient) {
       return { ...group, members: presentMembers(group.members) };
     },
 
-    async createGroup(actor: Actor, input: { name: string; botIds: string[] }): Promise<Group> {
+    async createGroup(
+      actor: Actor,
+      input: { name: string; botIds: string[]; roles?: Record<string, string> },
+    ): Promise<Group> {
       const members = await assertSpaceBots(prisma, actor, input.botIds);
       const created = await prisma.$transaction(async (tx) => {
         await lockSpaceForContentCreation(tx, {
@@ -421,6 +432,7 @@ export function createGroupRepos(prisma: PrismaClient) {
           data: memberRowsInOrder(
             group.id,
             members.map((member) => member.botId),
+            input.roles,
           ),
         });
         await tx.thread.create({
@@ -445,6 +457,7 @@ export function createGroupRepos(prisma: PrismaClient) {
         groupId: string;
         name?: string;
         botIds?: string[];
+        roles?: Record<string, string>;
         expectedBotIds?: string[];
         pinned?: boolean;
         sectionId?: string | null;
@@ -487,6 +500,12 @@ export function createGroupRepos(prisma: PrismaClient) {
         const nextBotIds = new Set(
           members?.map((member) => member.botId) ?? current.members.map((member) => member.botId),
         );
+        if (input.roles) {
+          const unknown = Object.keys(input.roles).filter((botId) => !nextBotIds.has(botId));
+          if (unknown.length) {
+            throw new IsolationError("a role was set for a bot outside the group");
+          }
+        }
         const removedBotIds = current.members
           .map((member) => member.botId)
           .filter((botId) => !nextBotIds.has(botId));
@@ -520,8 +539,16 @@ export function createGroupRepos(prisma: PrismaClient) {
             data: memberRowsInOrder(
               input.groupId,
               members.map((member) => member.botId),
+              input.roles,
             ),
           });
+        } else if (input.roles) {
+          for (const [botId, role] of Object.entries(input.roles)) {
+            await tx.chatGroupMember.update({
+              where: { groupId_botId: { groupId: input.groupId, botId } },
+              data: { role },
+            });
+          }
         }
         await tx.chatGroup.update({
           where: { id: input.groupId },
