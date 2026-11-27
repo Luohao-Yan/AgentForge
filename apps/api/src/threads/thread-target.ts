@@ -6,7 +6,13 @@ import type {
   SandboxProvider,
 } from "@rakazo/adapter-kit";
 import { notifyMemberMessage, wakeRun } from "@rakazo/adapters";
-import type { Actor, GroupMember, MessageBlock, ReplyPreview } from "@rakazo/contracts";
+import type {
+  Actor,
+  GroupMember,
+  GroupMessageRouting,
+  MessageBlock,
+  ReplyPreview,
+} from "@rakazo/contracts";
 import {
   GROUP_MEMBER_MIN,
   MessageBlock as MessageBlockSchema,
@@ -70,6 +76,10 @@ export type ThreadTarget =
       groupId: string;
       threadId: string;
       groupName: string;
+      /** Absent on older fixtures; defaults to everyone. */
+      participationMode?: string;
+      coordinatorBotId?: string | null;
+      routingPolicy?: unknown;
       // A member's status changes with thread events, so the snapshot reads it with its cursor.
       members: Omit<GroupMember, "status">[];
       memberBotIds: string[];
@@ -403,6 +413,9 @@ export async function resolveThreadTarget(
       groupId: group.id,
       threadId: group.thread.id,
       groupName: group.name,
+      participationMode: group.participationMode,
+      coordinatorBotId: group.coordinatorBotId,
+      routingPolicy: group.routingPolicy,
       members,
       memberBotIds: members.map((member) => member.botId),
     };
@@ -515,6 +528,12 @@ export async function sendThreadMessage(
   releaseTakeover?: (runId: string) => Promise<void>,
   /** Runs saved with the message, after the thread lock and before the message is routed. */
   startRoutines?: (tx: Prisma.TransactionClient) => Promise<Array<{ id: string; status: string }>>,
+  /** Smart group routing, resolved after replay and before the write transaction. */
+  resolveGroupTargets?: () => Promise<{
+    botIds: string[];
+    namesNobody: boolean;
+    routing: GroupMessageRouting | null;
+  }>,
 ) {
   const existing = await replayExistingSend(
     deps,
@@ -523,6 +542,8 @@ export async function sendThreadMessage(
     releaseTakeover,
   );
   if (existing) return existing;
+  const groupRouting =
+    target.kind === "group" && resolveGroupTargets ? await resolveGroupTargets() : undefined;
   // Live events carry the call id so a spoken turn joins the call card on first
   // paint; without it the bubble shows loose until a refetch reads the nonce.
   const callId = callIdFromClientNonce(input.clientNonce);
@@ -851,8 +872,14 @@ export async function sendThreadMessage(
 
       const members = await lockAndLoadGroupMembers(tx, actor, target);
       const memberBotIds = members.map((member) => member.botId);
+      const memberBotIdSet = new Set(memberBotIds);
       const mentionTargets = splitMentionTargets(input.mentions);
-      let { botIds: targetBotIds, namesNobody } = groupSendTargets(members, input, repliedBotId);
+      const routed = groupRouting ?? {
+        ...groupSendTargets(members, input, repliedBotId),
+        routing: null,
+      };
+      let targetBotIds = routed.botIds.filter((botId) => memberBotIdSet.has(botId));
+      let namesNobody = routed.namesNobody;
       const { blocks: attachmentBlocks, artifacts } = await resolveGroupSendAttachments(
         { prisma: tx, maxAttachmentsPerMessage: deps.maxAttachmentsPerMessage },
         actor,
@@ -916,6 +943,7 @@ export async function sendThreadMessage(
         blocks,
         replyToMessageId,
         replyQuote,
+        routing: routed.routing ?? undefined,
         clientNonce: input.clientNonce,
       });
       // A bare "stop" while any member, or a helper it started, works is the Stop button,

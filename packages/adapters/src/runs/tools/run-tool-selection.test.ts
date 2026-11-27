@@ -148,4 +148,22 @@ describe("selectBuiltinToolsForRun", () => {
     expect(shellFor(false, true)).toContain("call browser_snapshot,");
     expect(shellFor(false, false)).not.toContain("open a display");
   });
+
+  it("offers complete_stage only to a SOP stage run", () => {
+    const namesFor = (sopStage: boolean) =>
+      selectBuiltinToolsForRun({
+        graphicalToolsAllowed: false,
+        pageBrowserAllowed: false,
+        groupId: "group-1",
+        trigger: "follow_up",
+        semanticMemoryEnabled: false,
+        messagingChannelRun: false,
+        sopStage,
+      }).map((tool) => tool.name);
+
+    expect(namesFor(true)).toContain("complete_stage");
+    expect(namesFor(true)).not.toContain("handoff_to_bot");
+    expect(namesFor(false)).not.toContain("complete_stage");
+    expect(namesFor(false)).toContain("handoff_to_bot");
+  });
 });

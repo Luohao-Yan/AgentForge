@@ -167,13 +167,20 @@ export async function modelSetup(deps: RouterDeps, actor: Actor) {
   };
 }
 
-/** Whether every bot runs its own model on one of the member's connections, as a run selects it. */
-export async function botsRunOwnModels(deps: RouterDeps, actor: Actor, botIds: string[]) {
+/** The bots that run their own model on one of the member's connections, as a run selects it. */
+export async function botsWithRunnableModels(
+  deps: RouterDeps,
+  actor: Actor,
+  botIds: string[],
+): Promise<Set<string>> {
+  const unique = [...new Set(botIds)];
+  if (unique.length === 0) return new Set();
   const bots = await deps.prisma.bot.findMany({
-    where: { id: { in: botIds }, spaceId: actor.spaceId },
-    select: { modelProvider: true, modelId: true, thinkingLevel: true },
+    where: { id: { in: unique }, spaceId: actor.spaceId },
+    select: { id: true, modelProvider: true, modelId: true, thinkingLevel: true },
   });
-  const credentials = await Promise.all(
+  const runnable = new Set<string>();
+  await Promise.all(
     bots.map(async (bot) => {
       const overrideCredential = bot.modelProvider
         ? await findConnectedModelCredential(
@@ -184,11 +191,22 @@ export async function botsRunOwnModels(deps: RouterDeps, actor: Actor, botIds: s
             bot.modelId,
           )
         : null;
-      return selectConfiguredModel({ override: bot, overrideCredential, main: null, defaults: {} })
-        .credential;
+      const credential = selectConfiguredModel({
+        override: bot,
+        overrideCredential,
+        main: null,
+        defaults: {},
+      }).credential;
+      if (credential) runnable.add(bot.id);
     }),
   );
-  return credentials.every(Boolean);
+  return runnable;
+}
+
+/** Whether every bot runs its own model on one of the member's connections, as a run selects it. */
+export async function botsRunOwnModels(deps: RouterDeps, actor: Actor, botIds: string[]) {
+  const unique = [...new Set(botIds)];
+  return (await botsWithRunnableModels(deps, actor, unique)).size === unique.length;
 }
 
 export const THREAD_MESSAGE_PAGE_SIZE = 100;

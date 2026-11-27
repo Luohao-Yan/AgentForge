@@ -54,6 +54,7 @@ vi.mock("react-native", () => {
   return {
     Alert: { alert },
     ScrollView: View,
+    View,
     Text: ({ children }: { children?: ReactNode }) => <p>{children}</p>,
     TextInput: ({
       value,
@@ -113,11 +114,33 @@ notifyManager.setScheduler((callback) => callback());
 const group = {
   id: "group-1",
   name: "Team",
+  participationMode: "everyone" as const,
+  coordinatorBotId: null,
+  routingPolicy: {
+    mode: "everyone" as const,
+    coordinatorBotId: null,
+    maxResponders: 1,
+    historyWindow: 20,
+    timeoutMs: 15_000,
+    fallback: "coordinator" as const,
+    guidance: "",
+  },
   members: [{ botId: "bot-1" }, { botId: "bot-2" }],
 };
 const otherGroup = {
   id: "group-2",
   name: "Crew",
+  participationMode: "everyone" as const,
+  coordinatorBotId: null,
+  routingPolicy: {
+    mode: "everyone" as const,
+    coordinatorBotId: null,
+    maxResponders: 1,
+    historyWindow: 20,
+    timeoutMs: 15_000,
+    fallback: "coordinator" as const,
+    guidance: "",
+  },
   members: [{ botId: "bot-1" }, { botId: "bot-3" }],
 };
 const bots = [
@@ -215,6 +238,23 @@ it("saves a member's role without replacing the roster", async () => {
   await act(async () => write.resolve({}));
 });
 
+it("turns on smart replies with a default owner", async () => {
+  await act(async () => root.render(<GroupSettingsScreen />));
+  await act(async () => button("Replies: Everyone")!.click());
+  const buttons = alert.mock.lastCall![2] as Array<{ text: string; onPress?: () => void }>;
+  await act(async () => buttons.find((item) => item.text === "Smart")!.onPress!());
+  expect(container.textContent).toContain("Default owner: Ada");
+  await act(async () => button("Save")!.click());
+  expect(writes("groups/update")).toEqual([
+    [
+      "groups/update",
+      { groupId: "group-1", participationMode: "smart", coordinatorBotId: "bot-1" },
+      expect.anything(),
+    ],
+  ]);
+  await act(async () => write.resolve({}));
+});
+
 it("keeps an edited name when the group is read again", async () => {
   await act(async () => root.render(<GroupSettingsScreen />));
   await rename("Crew");
@@ -256,6 +296,15 @@ it("deletes after confirming and leaves for the inbox, or alerts why not", async
   await act(async () => (alert.mock.lastCall![2][1] as { onPress: () => void }).onPress());
   await act(async () => write.resolve({ ok: true }));
   expect(router.replace).toHaveBeenCalledWith("/");
+});
+
+it("opens the group's flows", async () => {
+  await act(async () => root.render(<GroupSettingsScreen />));
+  await act(async () => button("Flows")!.click());
+  expect(router.push).toHaveBeenCalledWith({
+    pathname: "/group-flows",
+    params: { groupId: "group-1" },
+  });
 });
 
 it("says when the group is gone", async () => {

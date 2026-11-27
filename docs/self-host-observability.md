@@ -89,6 +89,51 @@ interactive and scheduled runs. A completed run can still have failed tool
 calls, and repeated tool errors warrant investigation even when the run
 finishes. These logs omit tool inputs, outputs, and error text.
 
+## Group routing and SOPs
+
+Group routing writes one decision line per unaddressed message and a warning when it falls back:
+
+- `group.routing.decision` carries `group.id`, `group.mode`, `routing.decision`,
+  `routing.intent`, `routing.responders`, `routing.fallback`, `routing.names_nobody` and
+  `routing.elapsed_ms`.
+- `group.routing.fallback` repeats those fields with a fixed `reason`. The reason is
+  server-authored; message text, prompts and member descriptions are never logged.
+
+SOP stage execution writes:
+
+- `sop.stage.started` with `sop.run_id`, `sop.step_id`, `bot.id`, `run.id`, `group.id` and
+  `sop.waiting_human`.
+- `sop.stage.completed` with the stage, bot, run, `sop.branch_id`, `sop.next_step_id` and
+  `sop.duration_ms`.
+- `sop.approval` with the stage, `user.id` and `sop.decision` (`approved` or `rejected`), plus
+  `sop.wait_ms`.
+- `sop.stage.timed_out`, `sop.stage.needs_review`, `sop.stage.retried` and
+  `sop.stage.cancelled` for recovery paths.
+
+The durable audit trail is the database: `Message.routing` holds the routing decision,
+`SopStepRun.input` and `SopStepRun.output` hold the stage prompt and report, and `SopRun.path`
+holds the stages walked. These records contain no credentials; secrets in a request are redacted
+before a stage prompt or report is stored.
+
+For example:
+
+```apl
+['YOUR_DATASET']
+| where message == 'group.routing.decision'
+| summarize messages=count(), fallbacks=countif(["routing.fallback"] == true),
+    p95=percentile(["routing.elapsed_ms"], 95) by ["group.mode"], ["routing.decision"]
+```
+
+```apl
+['YOUR_DATASET']
+| where message startswith 'sop.stage.'
+| summarize stages=count(), p95=percentile(["sop.duration_ms"], 95)
+    by ["sop.step_id"], message
+```
+
+Alert on a rising `group.routing.fallback` rate, on `sop.stage.timed_out`, and on stages left in
+`needs_review` without a person deciding.
+
 ## Error reporting
 
 Error reporting to Sentry or a Sentry-compatible collector such as GlitchTip is optional:

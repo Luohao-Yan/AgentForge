@@ -16,6 +16,7 @@ import { modelsRpc } from "../models/models-rpc.js";
 import { routinesRpc } from "../routines/routines-rpc.js";
 import { runsRpc } from "../runs/runs-rpc.js";
 import { skillsRpc } from "../skills/skills-rpc.js";
+import { sopsRpc } from "../sops/rpc.js";
 import { spacesRpc } from "../spaces/spaces-rpc.js";
 import { threadsRpc } from "../threads/threads-rpc.js";
 
@@ -35,6 +36,7 @@ export const appContract = {
   ...skillsRpc,
   ...integrationsRpc,
   ...runsRpc,
+  ...sopsRpc,
 };
 
 export type AppContract = typeof appContract;

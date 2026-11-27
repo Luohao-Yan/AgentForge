@@ -2,6 +2,11 @@ import * as z from "zod";
 import { BotAvatarSetSchema } from "../bots/bot-avatar.js";
 import { Id } from "../ids.js";
 import { ThreadMessageSchema } from "../threads/thread-message.js";
+import {
+  GroupRoutingModeSchema,
+  GroupRoutingPolicyOverrideSchema,
+  ResolvedGroupRoutingPolicySchema,
+} from "./group-routing.js";
 
 export const GroupMemberSchema = z.object({
   botId: Id,
@@ -38,6 +43,9 @@ export const GroupSchema = z.object({
   sectionId: Id.nullable(),
   archivedAt: z.string().nullable(),
   members: z.array(GroupMemberSchema),
+  participationMode: GroupRoutingModeSchema,
+  coordinatorBotId: Id.nullable(),
+  routingPolicy: ResolvedGroupRoutingPolicySchema,
   threadId: Id,
   preview: z.string(),
   unread: z.boolean(),
@@ -58,6 +66,9 @@ export const CreateGroupInput = z.object({
   name: z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH),
   botIds: GroupBotIds,
   roles: GroupRolesSchema.optional(),
+  participationMode: GroupRoutingModeSchema.optional(),
+  coordinatorBotId: Id.nullable().optional(),
+  routingPolicy: GroupRoutingPolicyOverrideSchema.optional(),
 });
 export type CreateGroupInput = z.infer<typeof CreateGroupInput>;
 
@@ -66,6 +77,9 @@ export const UpdateGroupInput = z.object({
   name: z.string().trim().min(1).max(GROUP_NAME_MAX_LENGTH).optional(),
   botIds: GroupBotIds.optional(),
   roles: GroupRolesSchema.optional(),
+  participationMode: GroupRoutingModeSchema.optional(),
+  coordinatorBotId: Id.nullable().optional(),
+  routingPolicy: GroupRoutingPolicyOverrideSchema.optional(),
   /** Reject a membership replacement when another client changed the active roster. */
   expectedBotIds: z.array(Id).max(GROUP_MEMBER_MAX).optional(),
   pinned: z.boolean().optional(),

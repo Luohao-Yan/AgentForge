@@ -29,6 +29,7 @@ import { deleteEndedRoutine } from "../../routines/routine-end.js";
 import { pauseRoutineAfterRepeatedFailures } from "../../routines/routine-failure-pause.js";
 import { isStrategicInitiativeRun } from "../../routines/strategic-initiative.js";
 import { rejectedRequestsOf } from "../../runtime/provider-request-shape.js";
+import { markSopStageNeedsReview } from "../../sops/sop-run.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
 import {
   computerNeedsRecovery,
@@ -178,6 +179,15 @@ export async function failRun(
     ...(partialReply.length > 0 ? { partialReply } : {}),
   });
   if (!failed) return;
+  await bestEffort(
+    "mark the SOP stage for review",
+    markSopStageNeedsReview(deps, {
+      id: run.id,
+      spaceId: run.spaceId,
+      threadId: run.threadId,
+      botId: run.botId,
+    }),
+  );
   if (
     (computerFailed && !(error instanceof SandboxProviderAccountError)) ||
     error instanceof TransientModelError ||

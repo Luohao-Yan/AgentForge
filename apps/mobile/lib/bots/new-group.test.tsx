@@ -407,7 +407,12 @@ it("Skip posts the default name in pick order and routes to the group", async ()
   await click("Skip");
   expect(rpc).toHaveBeenCalledWith(
     "groups/create",
-    { name: "Writer, Researcher", botIds: ["bot-2", "bot-1"] },
+    {
+      name: "Writer, Researcher",
+      botIds: ["bot-2", "bot-1"],
+      participationMode: "smart",
+      coordinatorBotId: "bot-2",
+    },
     sentFor("space-1"),
   );
   // The new chat's title seats the members before the inbox lists the group.
@@ -435,7 +440,12 @@ it("Create posts a trimmed name with the keyboard done action", async () => {
   });
   expect(rpc).toHaveBeenCalledWith(
     "groups/create",
-    { name: "Project Falcon", botIds: ["bot-2", "bot-1"] },
+    {
+      name: "Project Falcon",
+      botIds: ["bot-2", "bot-1"],
+      participationMode: "smart",
+      coordinatorBotId: "bot-2",
+    },
     sentFor("space-1"),
   );
   expect(hapticSuccess).toHaveBeenCalledOnce();
@@ -511,7 +521,12 @@ it.each(["header", "native header", "hardware"])(
     expect(button("Next")).toBeUndefined();
     expect(rpc).toHaveBeenCalledWith(
       "groups/create",
-      { name: "Writer, Researcher", botIds: ["bot-2", "bot-1"] },
+      {
+        name: "Writer, Researcher",
+        botIds: ["bot-2", "bot-1"],
+        participationMode: "smart",
+        coordinatorBotId: "bot-2",
+      },
       sentFor("space-1"),
     );
     await act(async () => pending.reject(new Error("Could not create group")));

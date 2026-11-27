@@ -409,9 +409,24 @@ export async function runTrial(
             });
           memberIds.set(name, member.id);
         }
+        const groupRoles = Object.fromEntries(
+          [...memberIds].map(([name, id]) => [id, roles?.[name] ?? ""]),
+        );
+        groupRoles[botId] = roles?.Assistant ?? "";
+        const coordinator =
+          scenario.group.coordinator === "Assistant"
+            ? botId
+            : scenario.group.coordinator
+              ? memberIds.get(scenario.group.coordinator)
+              : undefined;
         const created = await rpc<{ id: string; threadId: string }>(app, cookie, "groups/create", {
           name: scenario.group.name ?? "Launch desk",
           botIds: [botId, ...memberIds.values()],
+          roles: groupRoles,
+          ...(scenario.group.participationMode
+            ? { participationMode: scenario.group.participationMode }
+            : {}),
+          ...(coordinator ? { coordinatorBotId: coordinator } : {}),
         });
         group = { ...created, memberIds };
         if (!scenario.group.directChat) chatGroup = group;
@@ -1589,7 +1604,9 @@ async function deliverPeerMessage(
         groupId,
         { bot_id: targetBotId, message: text },
       );
-      if (!sent.ok) throw new EvalFailure("harness", `Group handoff failed: ${sent.error}`);
+      if ("error" in sent) {
+        throw new EvalFailure("harness", `Group handoff failed: ${sent.error}`);
+      }
       return sent.runId;
     } finally {
       await prisma.run.update({

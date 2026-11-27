@@ -1,5 +1,5 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Bot, Group, ThreadSnapshot } from "@rakazo/contracts";
+import type { Bot, Group, GroupRoutingMode, ThreadSnapshot } from "@rakazo/contracts";
 import { Button } from "@rakazo/ui-web";
 import { X } from "lucide-react";
 import type { ComponentProps, Dispatch, ReactNode, SetStateAction } from "react";
@@ -71,7 +71,13 @@ export function ShellSidePanel({
   const open = Boolean(panel && (active || activeGroup));
   const botView = panel === "routines" || panel === "pages" || panel === "settings" ? panel : null;
 
-  async function createGroup(input: { name: string; botIds: string[] }) {
+  async function createGroup(input: {
+    name: string;
+    botIds: string[];
+    roles?: Record<string, string>;
+    participationMode?: GroupRoutingMode;
+    coordinatorBotId?: string | null;
+  }) {
     const group = await rpc.groups.create(input);
     setGroups((current) =>
       current.some((item) => item.id === group.id) ? current : [group, ...current],

@@ -87,6 +87,49 @@ describe("thread message pages", () => {
     ]);
   });
 
+  it("carries the routing decision that chose the message's responders", async () => {
+    const routing = {
+      policy: {
+        mode: "smart" as const,
+        coordinatorBotId: "bot-1",
+        maxResponders: 1,
+        historyWindow: 20,
+        timeoutMs: 15_000,
+        fallback: "coordinator" as const,
+        guidance: "",
+      },
+      intent: "question" as const,
+      responders: [{ botId: "bot-1", reason: "Backend" }],
+      expectsReply: true,
+      fallback: false,
+    };
+    const prisma = {
+      message: {
+        findMany: vi.fn(async () => [
+          {
+            id: "routed",
+            threadId: "thread-1",
+            seq: 1,
+            role: "user",
+            blocks: [{ kind: "text", text: "Who owns this?" }],
+            botId: null,
+            authorUserId: null,
+            replyToMessageId: null,
+            replyQuote: null,
+            replyTo: null,
+            routing,
+            runId: null,
+            createdAt: new Date("2026-10-22T00:00:00.000Z"),
+          },
+        ]),
+      },
+      user: { findMany: vi.fn(async () => []) },
+    } as unknown as PrismaClient;
+
+    const page = await loadMessagePage(prisma, "thread-1", undefined, 3);
+    expect(page.messages[0]?.routing).toEqual(routing);
+  });
+
   it("caches peer-run classification for live events", async () => {
     const findUnique = vi.fn(async () => ({ trigger: "bot_message" }));
     const prisma = { run: { findUnique } } as unknown as PrismaClient;

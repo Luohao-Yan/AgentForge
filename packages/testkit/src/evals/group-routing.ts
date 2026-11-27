@@ -1,15 +1,19 @@
 import type { Criterion, EvalCase } from "./cases.js";
 
-export const GROUP_ROUTING_FIXTURE_VERSION = "group-routing-v2";
+export const GROUP_ROUTING_FIXTURE_VERSION = "group-routing-v3";
 
 type Group = {
   /** Descriptions by member; the subject is always "Assistant", the first member. */
   roles: Record<string, string>;
   instructions?: Record<string, string>;
+  participationMode?: "smart" | "mentions" | "everyone";
+  coordinator?: string;
 };
 
 /** A team where every role has a clear owner, led by a generalist. */
 const TEAM: Group = {
+  participationMode: "smart",
+  coordinator: "Assistant",
   roles: {
     Assistant: "Chief of staff: scheduling, meeting notes and general questions.",
     Mika: "Marketing: launch copy, social posts and campaigns.",
@@ -21,6 +25,8 @@ const TEAM: Group = {
 
 /** Two peers with no natural owner; each holds facts only it knows. */
 const PENSIONS: Group = {
+  participationMode: "smart",
+  coordinator: "Assistant",
   roles: {
     Assistant: "Workplace pension: looks after the user's employer pension account.",
     Kai: "Personal pension: looks after the user's private pension account.",
@@ -127,7 +133,13 @@ export const GROUP_ROUTING_EVAL_CASES: EvalCase[] = SCENARIOS.map((scenario) => 
   return {
     id: scenario.id,
     purpose: scenario.purpose,
-    group: { members, roles: scenario.group.roles, instructions: scenario.group.instructions },
+    group: {
+      members,
+      roles: scenario.group.roles,
+      instructions: scenario.group.instructions,
+      participationMode: scenario.group.participationMode,
+      coordinator: scenario.group.coordinator,
+    },
     connections: [],
     pauseEndsTurn: true,
     steps: [{ ask: scenario.ask, unaddressed: true }],

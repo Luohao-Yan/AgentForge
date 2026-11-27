@@ -26,6 +26,7 @@ model User {
   nativeCalendarRequests NativeCalendarRequest[]
   aiDataConsents AiDataConsent[]
   pages          Page[]
+  sopRuns        SopRun[]
   pageGrants PageGrant[]
   pageComments PageComment[]
   pageReaderStates PageReaderState[]
@@ -706,6 +707,8 @@ model Space {
   tasks                       Task[]
   runs                        Run[]
   routines                    Routine[]
+  sops                        Sop[]
+  sopRuns                     SopRun[]
   scratchpadItems             ScratchpadItem[]
   botEmailMessages            BotEmailMessage[]
   taughtSkills                TaughtSkill[]
@@ -1101,6 +1104,7 @@ model Bot {
   vaultCredentials  VaultCredentialBot[]
   agentImports      AgentImport[]
   groupMembers      ChatGroupMember[]
+  sopStepRuns       SopStepRun[]
   botSecrets BotSecret[]
   assignedTickets   Ticket[]          @relation("TicketAssigneeBot")
   createdTickets    Ticket[]          @relation("TicketCreatorBot")
@@ -1158,6 +1162,12 @@ model ChatGroup {
   userId     String
   name       String
   pinned     Boolean           @default(false)
+  /// "smart" | "mentions" | "everyone"
+  participationMode String     @default("everyone")
+  /// The member that answers when no specialist fits; smart mode requires one.
+  coordinatorBotId  String?
+  /// GroupRoutingPolicy overrides; null uses the shared defaults.
+  routingPolicy     Json?
   sectionId  String?
   section    BotSection?       @relation(fields: [sectionId], references: [id], onDelete: SetNull)
   archivedAt DateTime?
@@ -1167,6 +1177,8 @@ model ChatGroup {
   thread     Thread?
   artifacts  Artifact[]
   pages      Page[]
+  sops       Sop[]
+  sopRuns    SopRun[]
 
   @@index([spaceId, userId, archivedAt, pinned, updatedAt])
   @@index([sectionId])
@@ -1216,6 +1228,7 @@ model Thread {
   tasks                       Task[]
   runs                        Run[]
   routines                    Routine[]
+  sopRuns                     SopRun[]
   memoryDreams                MemoryDream[]
 
   @@index([spaceId])
@@ -1260,6 +1273,8 @@ model Message {
   replyTo          Message?  @relation("MessageReplies", fields: [replyToMessageId], references: [id], onDelete: SetNull)
   replies          Message[] @relation("MessageReplies")
   runId            String?
+  /// Group routing decision and the policy it ran under; null outside smart groups.
+  routing          Json?
   clientNonce      String?
   nativeCalendarSessionId String?
   nativeCalendarDeviceDigest String?
@@ -1369,6 +1384,7 @@ model Run {
   routineId            String?
   routine              Routine?          @relation(fields: [routineId], references: [id], onDelete: SetNull)
   memoryDream          MemoryDream?
+  sopStepRun           SopStepRun?
   // The failed routine run this run retries. Unique, so a run is retried at most once.
   retryOfRunId         String?           @unique
   // Durable retry schedule; null means runnable immediately when queued.
@@ -1405,6 +1421,77 @@ model Run {
   // Partial index runs_helper_outcome_pending_idx (unreturned background-helper outcomes) is created in SQL.
   @@index([routineId, createdAt])
   @@map("runs")
+}
+
+model Sop {
+  id              String   @id @default(cuid())
+  spaceId         String
+  space           Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  /// Null means a Space-level definition available in any group.
+  groupId         String?
+  group           ChatGroup? @relation(fields: [groupId], references: [id], onDelete: SetNull)
+  name            String
+  description     String   @default("")
+  /// SopDefinition; read through readJsonColumn.
+  definition      Json
+  version         Int      @default(1)
+  status          String   @default("draft")
+  createdByUserId String
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+  runs            SopRun[]
+
+  @@index([spaceId, groupId, status])
+  @@map("sops")
+}
+
+model SopRun {
+  id            String   @id @default(cuid())
+  sopId         String
+  sop           Sop      @relation(fields: [sopId], references: [id], onDelete: Cascade)
+  spaceId       String
+  space         Space    @relation(fields: [spaceId], references: [id], onDelete: Cascade)
+  groupId       String
+  group         ChatGroup @relation(fields: [groupId], references: [id], onDelete: Cascade)
+  threadId      String
+  thread        Thread   @relation(fields: [threadId], references: [id], onDelete: Cascade)
+  userId        String
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  status        String   @default("running")
+  currentStepId String?
+  /// The definition snapshot this run started with.
+  definition    Json
+  path          Json     @default("[]")
+  context       Json     @default("{}")
+  startedAt     DateTime @default(now())
+  completedAt   DateTime?
+  steps         SopStepRun[]
+
+  @@index([threadId, status])
+  @@index([spaceId, status])
+  @@map("sop_runs")
+}
+
+model SopStepRun {
+  id          String   @id @default(cuid())
+  sopRunId    String
+  sopRun      SopRun   @relation(fields: [sopRunId], references: [id], onDelete: Cascade)
+  stepId      String
+  /// The branch this node left by; null at a terminal node.
+  branchId    String?
+  botId       String?
+  bot         Bot?     @relation(fields: [botId], references: [id], onDelete: SetNull)
+  runId       String?  @unique
+  run         Run?     @relation(fields: [runId], references: [id], onDelete: SetNull)
+  status      String   @default("pending")
+  input       Json     @default("{}")
+  output      Json     @default("{}")
+  startedAt   DateTime?
+  completedAt DateTime?
+
+  @@unique([sopRunId, stepId])
+  @@index([botId, status])
+  @@map("sop_step_runs")
 }
 
 model SteeringMessage {

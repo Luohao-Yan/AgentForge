@@ -31,6 +31,41 @@ settings.
 To rename the group or change who is in it, open the group's panel from its header and choose
 **Settings**. **Delete group** removes the group chat.
 
+### Replies
+
+Open the group's panel, choose **Settings**, then **Replies**. The group can work one of three
+ways:
+
+- **Smart**: the default owner reads each unaddressed message and wakes only the bots whose role
+  fits. When nobody fits, the default owner answers. Chat that needs no one stays silent.
+- **Only when mentioned**: only an **@Name** or a reply wakes a bot.
+- **Everyone**: every unaddressed message reaches every member. This is how groups worked before
+  replies were configurable.
+
+Smart replies need a **Default owner**. Choose one under the same settings; the default owner is
+also the bot that answers when no specialist fits. Advanced settings cap how many bots may answer,
+how much history the default owner reads, and how long it may take before falling back.
+
+## Flows
+
+A flow is a standard way of working, split into stages. Each stage has one owner, an instruction,
+and a completion standard. A stage hands work to the next stage only through a branch the author
+declared, so a flow never loops or skips ahead.
+
+Create and edit flows on web and desktop: open the group's panel, choose **Flows**, then
+**New flow**. Add stages, choose each stage's owner, and add a branch for every outcome that
+continues the work. A stage owned by **Human approval** waits for a person before the next stage
+starts.
+
+On mobile, open **Group settings** and choose **Flows** to start a flow, approve or return a human
+stage, retry a stage that ended without reporting completion, or cancel the run. The editor stays
+on web and desktop.
+
+The group shows the active run and its current stage. **Approve** continues through the chosen
+outcome; **Return** sends the work back to the previous stage with a reason; **Run this stage
+again** retries a stage that timed out or ended without a completion report. Cancelling a flow
+stops its active stage.
+
 ## Bots asking other bots
 
 A bot can message another of your bots directly, for example to ask your research bot a question.
@@ -61,3 +96,10 @@ the task; they have no chat or memory of their own.
 
 A bot can create new bots, and with **Manage other bots** turned on it can also organize and
 configure your bots. See [Bots that manage bots](./fleet-management.md).
+
+## Rolling back
+
+If replies or flows cause trouble, set **Replies** to **Everyone**; the group goes back to waking
+every member. Archiving a flow hides it from new runs but keeps its history, and **Cancel flow**
+stops an active run. The database changes are additive, so the previous release keeps working and
+no column needs to be dropped to roll back.

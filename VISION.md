@@ -39,7 +39,8 @@ User takeover grants exclusive control of the relevant screen without unnecessar
 Chat shows the bot's response, useful progress, results, and genuine requests for help rather than its internal tool lifecycle.
 The interface removes explanatory copy and persistent chrome unless they change a decision, and advanced capability appears progressively when relevant.
 Frontends express intent and render state while the backend owns orchestration, authorization, validation, retries, recovery, and provider translation.
-Routines remain scheduled prompts rather than becoming a visual workflow language.
+Routines remain scheduled prompts. A team SOP may branch as a bounded decision tree of prompt
+stages, but it never becomes a general visual workflow language.
 Implementation complexity is acceptable only when it protects a real boundary or makes the user experience simpler and more reliable.
 
 ## Trust is explicit and verified
@@ -52,7 +53,11 @@ Important effects are verified independently, recovery preserves known-good user
 
 ## Scope
 
-AgentForge is not a model provider, a hosted-only service, a general virtual-machine manager, a visual workflow builder, or a CI system.
+AgentForge is not a model provider, a hosted-only service, a general virtual-machine manager, a
+general visual workflow builder, or a CI system.
+A team SOP may be a bounded decision tree of prompt stages. That is not a general workflow
+builder: there is no canvas, expression language, loop, or arbitrary code, every bot stage
+remains an ordinary run, and a human stage is an approval gate rather than a hidden runtime.
 AgentForge does not promise that a trusted host computer or third-party destination is isolated from data deliberately sent to it.
 [PRODUCT.md](PRODUCT.md) defines behavior by capability and identifies intended changes that are not yet implemented.
 Implementation plans and technical documentation explain mechanics; they follow this vision and the product definition.

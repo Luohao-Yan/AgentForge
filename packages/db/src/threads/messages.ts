@@ -197,6 +197,8 @@ export interface CreateThreadMessageInput {
   replyToMessageId?: string;
   replyQuote?: string;
   runId?: string;
+  /** The group routing decision that chose this message's responders. */
+  routing?: Prisma.InputJsonValue;
   clientNonce?: string;
   nativeCalendarSessionId?: string;
   nativeCalendarDeviceDigest?: string;
@@ -253,6 +255,7 @@ export async function createThreadMessageInTransaction(
       replyToMessageId: input.replyToMessageId,
       replyQuote: input.replyQuote,
       runId: input.runId,
+      ...(input.routing !== undefined ? { routing: input.routing } : {}),
       clientNonce: input.clientNonce,
       nativeCalendarSessionId: input.nativeCalendarSessionId,
       nativeCalendarDeviceDigest: input.nativeCalendarDeviceDigest,

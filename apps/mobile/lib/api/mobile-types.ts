@@ -78,6 +78,9 @@ export type MobileGroup = Pick<
   | "unread"
   | "updatedAt"
   | "members"
+  | "participationMode"
+  | "coordinatorBotId"
+  | "routingPolicy"
 > &
   Partial<Pick<Group, "spaceId" | "snoozedUntil">>;
 export type MobileSpace = Space;

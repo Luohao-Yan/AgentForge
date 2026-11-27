@@ -1,5 +1,6 @@
 import * as z from "zod";
 import { Id } from "../ids.js";
+import { GroupMessageRoutingSchema } from "../spaces/group-routing.js";
 import { MessageBlock, MessageRole } from "./message-blocks.js";
 
 /** The person who wrote a user message, when known. */
@@ -36,6 +37,8 @@ export const ThreadMessageSchema = z.object({
   replyQuote: z.string().optional(),
   replyPreview: ReplyPreviewSchema.nullable().optional(),
   runId: Id.optional(),
+  /** The routing decision that chose this message's responders, when the group used smart mode. */
+  routing: GroupMessageRoutingSchema.nullable().optional(),
   /** Set when the message was sent from a live voice call; groups one call's transcript. */
   callId: z.string().optional(),
   createdAt: z.string(),

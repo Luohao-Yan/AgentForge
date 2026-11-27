@@ -183,6 +183,10 @@ export type EvalCase = {
     members: string[];
     /** Talk to the subject in its direct chat, so the group is only one it belongs to. */
     directChat?: true;
+    /** How the group decides who answers; smart needs a coordinator member. */
+    participationMode?: "smart" | "mentions" | "everyone";
+    /** Member name that answers when no specialist fits. */
+    coordinator?: string;
     roles?: Record<string, string>;
     instructions?: Record<string, string>;
   };

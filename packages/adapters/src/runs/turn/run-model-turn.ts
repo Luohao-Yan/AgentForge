@@ -16,6 +16,7 @@ import {
   userTurnInstructions,
 } from "../assembly/run-instructions.prompt.js";
 import {
+  GROUP_OWNED_REPLY_GUIDANCE,
   GROUP_UNADDRESSED_REPLY_GUIDANCE,
   runReplyGuidance,
 } from "../assembly/run-replies.prompt.js";
@@ -211,8 +212,13 @@ function modelTurnRequest(
       ]
         .filter(Boolean)
         .join("\n"),
-      groupContext: groupReplyOptional
-        ? [groupContext, GROUP_UNADDRESSED_REPLY_GUIDANCE].filter(Boolean).join("\n")
+      groupContext: groupContext
+        ? [
+            groupContext,
+            groupReplyOptional ? GROUP_UNADDRESSED_REPLY_GUIDANCE : GROUP_OWNED_REPLY_GUIDANCE,
+          ]
+            .filter(Boolean)
+            .join("\n")
         : groupContext,
       messagingContext,
       redactedMemoryContext,

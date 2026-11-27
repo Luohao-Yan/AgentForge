@@ -34,6 +34,11 @@ const payloadSchemas = {
   "run.forget-secrets": z.object({ runId: z.string().min(1) }),
   "approval.expire": z.object({ runId: z.string().min(1), effectId: z.string().min(1) }),
   "call.expire": z.object({ threadId: z.string().min(1), callId: z.string().min(1) }),
+  "sop.step.timeout": z.object({
+    sopRunId: z.string().min(1),
+    stepId: z.string().min(1),
+    sopStepRunId: z.string().min(1),
+  }),
   // The member whose turn asked for it, who pays; older jobs name only the thread.
   "history.compact": z.object({
     threadId: z.string().min(1),
@@ -311,6 +316,20 @@ export function callExpireJob(threadId: string, callId: string, availableAt: Dat
     payload: { threadId, callId },
     availableAt,
     replaceKey: `call.expire:${callId}`,
+  };
+}
+
+export function sopStepTimeoutJob(
+  sopRunId: string,
+  stepId: string,
+  sopStepRunId: string,
+  availableAt: Date,
+): BackgroundJob {
+  return {
+    name: "sop.step.timeout",
+    payload: { sopRunId, stepId, sopStepRunId },
+    availableAt,
+    replaceKey: `sop.step.timeout:${sopStepRunId}`,
   };
 }
 

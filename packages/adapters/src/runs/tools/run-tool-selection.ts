@@ -192,6 +192,8 @@ export function selectBuiltinToolsForRun(options: {
   emailClaimable?: boolean;
   /** The inbox may be read and this server can send email. */
   emailSend?: boolean;
+  /** This run executes one SOP stage; only it may report the stage done. */
+  sopStage?: boolean;
 }) {
   const disabled = disabledBuiltinToolSet(options.disabledBuiltinTools);
   const ownerStartedRun = isOwnerStartedRun(
@@ -285,7 +287,10 @@ export function selectBuiltinToolsForRun(options: {
             "board_tickets",
           ].includes(tool.name) &&
           !tool.name.startsWith("scratchpad_") &&
-          !tool.name.startsWith("ticket_"))),
+          !tool.name.startsWith("ticket_"))) &&
+      // A stage advances only through complete_stage, so it cannot hand work around the tree.
+      (options.sopStage !== true || tool.name !== "handoff_to_bot") &&
+      (options.sopStage === true || tool.name !== "complete_stage"),
   );
   return withShellScreenTool(offered);
 }

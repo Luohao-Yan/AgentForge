@@ -23,6 +23,12 @@ The main entry points are:
 - `packages/adapters/src/approvals/auto-review.prompt.ts` and
   `packages/adapters/src/messaging/team-chat/team-chat-judge.prompt.ts`:
   approval and engagement judges.
+- `packages/core/src/bots/group-routing.prompt.ts`: the group routing classifier and its
+  response parser. The prompt is one bounded classification call, not part of the run's
+  cached system prefix.
+- `packages/core/src/sops/prompt.ts`: a SOP stage's instructions and task prompt. The visible
+  handoff message is shorter than the model prompt; both stay in the stage, never in the
+  system prefix.
 - `packages/adapters/src/runtime/context/history-compaction.prompt.ts` and
   `apps/api/src/calls/speech-summary.prompt.ts`: conversation and spoken summaries.
 - The remaining prompt files cover shared messaging, helper tasks, memory,

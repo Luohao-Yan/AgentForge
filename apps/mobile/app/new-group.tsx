@@ -58,7 +58,12 @@ export default function NewGroup() {
       ask: { name: string; botIds: string[]; askedIn: ReturnType<typeof searchInboxSession> },
       send,
     ) => {
-      const group = await send("groups/create", { name: ask.name, botIds: ask.botIds });
+      const group = await send("groups/create", {
+        name: ask.name,
+        botIds: ask.botIds,
+        participationMode: "smart",
+        coordinatorBotId: ask.botIds[0] ?? null,
+      });
       if (navigation.isFocused() && isSearchInboxSession(ask.askedIn)) hapticSuccess();
       // The group exists by now, so it is opened even when this sheet has been closed meanwhile.
       addToSearchInbox({ kind: "group", group }, ask.askedIn);

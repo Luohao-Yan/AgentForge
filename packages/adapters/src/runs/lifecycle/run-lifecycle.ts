@@ -30,6 +30,7 @@ import { withComputerScreenAvailability } from "../../computers/screens/computer
 import { recordMemoryDream } from "../../memory/memory-dreams.js";
 import { returnBotMessageOutcome } from "../../messaging/bot-messages.js";
 import { VaultKeyUnavailableError } from "../../secrets/bot-secrets.js";
+import { markSopStageNeedsReview } from "../../sops/sop-run.js";
 import { returnHelperOutcome } from "../../tasks/background-helpers.js";
 import {
   computerNeedsRecovery,
@@ -123,6 +124,15 @@ export async function failRunBeforeTurn(
     error: message,
   });
   if (!failed) return false;
+  await bestEffort(
+    "mark the SOP stage for review",
+    markSopStageNeedsReview(deps, {
+      id: run.id,
+      spaceId: run.spaceId,
+      threadId: run.threadId,
+      botId: run.botId,
+    }),
+  );
   await enqueueSteeringContinuation(deps, failed.continuationRunId);
   if (run.trigger === "bot_message") {
     await returnBotMessageOutcome(

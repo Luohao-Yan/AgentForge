@@ -1,6 +1,6 @@
 import { ORPCError } from "@orpc/server";
 import { spaceInvitationEmail } from "@rakazo/auth";
-import type { Actor, SpaceNavigation } from "@rakazo/contracts";
+import type { Actor, SpaceGroup, SpaceNavigation } from "@rakazo/contracts";
 import type { createGroupRepos, createRepos, PrismaClient } from "@rakazo/db";
 import {
   acceptSpaceInvite,
@@ -449,7 +449,7 @@ async function memberSpaceNavigation(
   const currentMembership = memberships.find((membership) => membership.spaceId === actor.spaceId);
   if (!currentMembership) throw new IsolationError();
   const botsBySpace = partitionBySpace([...currentBots, ...inactiveBots]);
-  const groupsBySpace = partitionBySpace([...currentGroups, ...inactiveGroups]);
+  const groupsBySpace = partitionBySpace<SpaceGroup>([...currentGroups, ...inactiveGroups]);
   const sectionsBySpace = partitionBySpace(botSections);
   const botsFor = (spaceId: string) => botsBySpace.get(spaceId) ?? [];
   const groupsFor = (spaceId: string) => groupsBySpace.get(spaceId) ?? [];
@@ -514,6 +514,9 @@ async function memberSpaceNavigation(
           spaceId: group.spaceId,
           name: group.name,
           pinned: group.pinned,
+          participationMode: group.participationMode,
+          coordinatorBotId: group.coordinatorBotId,
+          routingPolicy: group.routingPolicy,
           sectionId: group.sectionId,
           members: group.members,
           preview: group.preview,

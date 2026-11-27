@@ -1,9 +1,10 @@
 import { useLingui } from "@lingui/react/macro";
+import type { GroupRoutingMode } from "@rakazo/contracts";
 import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, GROUP_NAME_MAX_LENGTH } from "@rakazo/contracts";
 import { useQuery } from "@tanstack/react-query";
 import { Stack, useLocalSearchParams, useRouter } from "expo-router";
 import { useContext, useEffect, useRef, useState } from "react";
-import { ScrollView, Text, TextInput } from "react-native";
+import { Alert, ScrollView, Text, TextInput, View } from "react-native";
 import { BotMemberPicker } from "../components/bots/bot-member-picker";
 import { glassHeaderOptions } from "../components/native/glass-title";
 import { NativeActionButton } from "../components/native/native-action-button";
@@ -40,11 +41,21 @@ export default function GroupSettingsScreen() {
   const [bots, setBots] = useState<MobileBot[]>([]);
   const [name, setName] = useState("");
   const [roles, setRoles] = useState<Record<string, string>>({});
+  const [participationMode, setParticipationMode] = useState<GroupRoutingMode>("everyone");
+  const [coordinatorBotId, setCoordinatorBotId] = useState<string | null>(null);
   const deselected = useRef(new Set<string>());
   // The group as last read, which edits made since are kept over.
   const baseline = useRef<MobileGroup | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [missing, setMissing] = useState(false);
+  const selectedBots = selected.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
+  const coordinator = selectedBots.find((bot) => bot.id === coordinatorBotId);
+  const modeLabel =
+    participationMode === "smart"
+      ? t`Smart`
+      : participationMode === "mentions"
+        ? t`Only when mentioned`
+        : t`Everyone`;
   const readError = groupsQuery.error ?? botsQuery.error;
   const loadError = readError
     ? errorText(readError, t`Could not load group`)
@@ -89,6 +100,10 @@ export default function GroupSettingsScreen() {
     // Another group opened in place starts from its own read, not the previous group's edits.
     const initial = previous?.id !== nextGroup.id;
     if (initial) deselected.current.clear();
+    if (initial) {
+      setParticipationMode(nextGroup.participationMode);
+      setCoordinatorBotId(nextGroup.coordinatorBotId);
+    }
     const previousName = previous?.name;
     baseline.current = nextGroup;
     setGroup(nextGroup);
@@ -133,11 +148,20 @@ export default function GroupSettingsScreen() {
         name?: string;
         botIds?: string[];
         roles?: Record<string, string>;
+        participationMode?: GroupRoutingMode;
+        coordinatorBotId?: string | null;
         expectedBotIds?: string[];
       },
       send,
     ) => {
-      if (input.name || input.botIds || input.roles) await send("groups/update", input);
+      if (
+        input.name ||
+        input.botIds ||
+        input.roles ||
+        input.participationMode ||
+        input.coordinatorBotId !== undefined
+      )
+        await send("groups/update", input);
     },
     onSaved: () => router.back(),
     // Each failed save is read out, so a repeat of the same failure is heard again.
@@ -159,11 +183,14 @@ export default function GroupSettingsScreen() {
 
   function save() {
     if (!groupId || !group) return;
+    if (participationMode === "smart" && !coordinatorBotId) return;
     const input: {
       groupId: string;
       name?: string;
       botIds?: string[];
       roles?: Record<string, string>;
+      participationMode?: GroupRoutingMode;
+      coordinatorBotId?: string | null;
       expectedBotIds?: string[];
     } = { groupId };
     if (name.trim() !== group.name) input.name = name.trim();
@@ -181,7 +208,42 @@ export default function GroupSettingsScreen() {
       ),
     );
     if (Object.keys(changedRoles).length > 0) input.roles = changedRoles;
+    if (participationMode !== group.participationMode) {
+      input.participationMode = participationMode;
+    }
+    if (coordinatorBotId !== group.coordinatorBotId) {
+      input.coordinatorBotId = coordinatorBotId;
+    }
     saving.run(input);
+  }
+
+  function chooseParticipationMode() {
+    Alert.alert(t`Replies`, undefined, [
+      {
+        text: t`Smart`,
+        onPress: () => {
+          setParticipationMode("smart");
+          if (!coordinatorBotId) setCoordinatorBotId(selected[0] ?? null);
+        },
+      },
+      {
+        text: t`Only when mentioned`,
+        onPress: () => setParticipationMode("mentions"),
+      },
+      { text: t`Everyone`, onPress: () => setParticipationMode("everyone") },
+      { text: t`Cancel`, style: "cancel" },
+    ]);
+  }
+
+  function chooseCoordinator() {
+    if (!selectedBots.length) return;
+    Alert.alert(t`Default owner`, undefined, [
+      ...selectedBots.map((bot) => ({
+        text: bot.name,
+        onPress: () => setCoordinatorBotId(bot.id),
+      })),
+      { text: t`Cancel`, style: "cancel" as const },
+    ]);
   }
 
   function remove() {
@@ -229,6 +291,9 @@ export default function GroupSettingsScreen() {
               }
               for (const id of next) deselected.current.delete(id);
               setSelected(next);
+              if (coordinatorBotId && !next.includes(coordinatorBotId)) {
+                setCoordinatorBotId(next[0] ?? null);
+              }
             }}
             onOpenBot={(bot) =>
               router.push({ pathname: "/bot-profile", params: { botId: bot.id, name: bot.name } })
@@ -236,6 +301,20 @@ export default function GroupSettingsScreen() {
             disabled={pending}
           />
         ) : null}
+        <View style={{ marginTop: 20, gap: 12 }}>
+          <NativeActionButton
+            label={t`Replies: ${modeLabel}`}
+            onPress={chooseParticipationMode}
+            disabled={pending}
+          />
+          {participationMode === "smart" ? (
+            <NativeActionButton
+              label={coordinator ? t`Default owner: ${coordinator.name}` : t`Choose default owner`}
+              onPress={chooseCoordinator}
+              disabled={pending || !selectedBots.length}
+            />
+          ) : null}
+        </View>
         {error || loadError ? (
           <Text accessibilityRole="alert" style={{ color: tokens.destructive, marginTop: 12 }}>
             {error ?? loadError}
@@ -246,6 +325,7 @@ export default function GroupSettingsScreen() {
             !name.trim() ||
             selected.length < GROUP_MEMBER_MIN ||
             selected.length > GROUP_MEMBER_MAX ||
+            (participationMode === "smart" && !coordinatorBotId) ||
             pending
           }
           label={pending ? t`Saving…` : t`Save`}
@@ -256,6 +336,13 @@ export default function GroupSettingsScreen() {
           <NativeActionButton
             label={t`Pages`}
             onPress={() => router.push({ pathname: "/pages", params: { groupId } })}
+            style={{ marginTop: 16 }}
+          />
+        ) : null}
+        {groupId ? (
+          <NativeActionButton
+            label={t`Flows`}
+            onPress={() => router.push({ pathname: "/group-flows", params: { groupId } })}
             style={{ marginTop: 16 }}
           />
         ) : null}

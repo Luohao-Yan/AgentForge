@@ -11,6 +11,17 @@ describe("listSpaceGroupsForSpaces", () => {
         spaceId: "workspace-2",
         name: "Support crew",
         pinned: true,
+        participationMode: "mentions",
+        coordinatorBotId: null,
+        routingPolicy: {
+          mode: "mentions",
+          coordinatorBotId: null,
+          maxResponders: 1,
+          historyWindow: 20,
+          timeoutMs: 15_000,
+          fallback: "coordinator",
+          guidance: "",
+        },
         sectionId: null,
         updatedAt: new Date("2026-08-20T00:00:00.000Z"),
         thread: {
@@ -59,6 +70,17 @@ describe("listSpaceGroupsForSpaces", () => {
         spaceId: "workspace-2",
         name: "Support crew",
         pinned: true,
+        participationMode: "mentions",
+        coordinatorBotId: null,
+        routingPolicy: {
+          mode: "mentions",
+          coordinatorBotId: null,
+          maxResponders: 1,
+          historyWindow: 20,
+          timeoutMs: 15_000,
+          fallback: "coordinator",
+          guidance: "",
+        },
         sectionId: null,
         members: [
           {

@@ -1,21 +1,31 @@
 import { Trans, useLingui } from "@lingui/react/macro";
-import type { Bot, Group } from "@rakazo/contracts";
+import type { Bot, Group, GroupRoutingMode, GroupRoutingPolicy } from "@rakazo/contracts";
 import {
   GROUP_MEMBER_MAX,
   GROUP_MEMBER_MIN,
   GROUP_MEMBER_ROLE_MAX_LENGTH,
   GROUP_NAME_MAX_LENGTH,
+  GROUP_ROUTING_MAX_GUIDANCE_LENGTH,
+  GROUP_ROUTING_MAX_HISTORY,
+  GROUP_ROUTING_MAX_RESPONDERS,
+  GROUP_ROUTING_MAX_TIMEOUT_MS,
+  GROUP_ROUTING_MIN_TIMEOUT_MS,
 } from "@rakazo/contracts";
 import {
   BotAvatar,
   Button,
   Checkbox,
+  Field,
+  FieldGroup,
+  FieldLabel,
   GroupAvatar,
   Input,
+  OptionSelect,
   Tabs,
   TabsContent,
   TabsList,
   TabsTrigger,
+  Textarea,
 } from "@rakazo/ui-web";
 import { X } from "lucide-react";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
@@ -24,6 +34,7 @@ import { useEventListener } from "../../lib/use-event-listener";
 import { DeleteItemDialog } from "../shell/create-delete-dialogs";
 import { GroupFilesList } from "./GroupFilesList";
 import { SpaceMemorySection } from "./KnowledgeSection";
+import { SopList } from "./sops/SopList";
 
 function validSelection(name: string, selected: readonly string[]) {
   return (
@@ -183,6 +194,8 @@ export function CreateGroupForm({
     name: string;
     botIds: string[];
     roles?: Record<string, string>;
+    participationMode?: GroupRoutingMode;
+    coordinatorBotId?: string | null;
   }) => Promise<void>;
   onOpenBot?: (botId: string) => void;
 }) {
@@ -191,15 +204,31 @@ export function CreateGroupForm({
   const [name, setName] = useState("");
   const [selected, setSelected] = useState<string[]>([]);
   const [roles, setRoles] = useState<Record<string, string>>({});
+  const [participationMode, setParticipationMode] = useState<GroupRoutingMode>("smart");
+  const [coordinatorBotId, setCoordinatorBotId] = useState<string | null>(null);
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const selectedBots = selected.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
+  const modeId = useId();
+  const coordinatorId = useId();
 
   async function create() {
-    if (submitting || !validSelection(name, selected)) return;
+    if (
+      submitting ||
+      !validSelection(name, selected) ||
+      (participationMode === "smart" && !coordinatorBotId)
+    )
+      return;
     setSubmitting(true);
     setError(null);
     try {
-      await onCreate({ name: name.trim(), botIds: selected, roles });
+      await onCreate({
+        name: name.trim(),
+        botIds: selected,
+        roles,
+        participationMode,
+        coordinatorBotId: participationMode === "smart" ? coordinatorBotId : null,
+      });
     } catch (cause) {
       setError(errorText(cause, t`Could not create group`));
     } finally {
@@ -242,15 +271,66 @@ export function CreateGroupForm({
       <MemberPicker
         bots={bots}
         selected={selected}
-        onChange={setSelected}
+        onChange={(next) => {
+          setSelected(next);
+          if (
+            participationMode === "smart" &&
+            (!coordinatorBotId || !next.includes(coordinatorBotId))
+          ) {
+            setCoordinatorBotId(next[0] ?? null);
+          }
+        }}
         roles={roles}
         onRoleChange={(botId, role) => setRoles((current) => ({ ...current, [botId]: role }))}
         onOpenBot={onOpenBot}
         initiallyExpanded
       />
+      <FieldGroup className="mt-4">
+        <Field>
+          <FieldLabel htmlFor={modeId}>
+            <Trans>Replies</Trans>
+          </FieldLabel>
+          <OptionSelect
+            id={modeId}
+            value={participationMode}
+            options={[
+              { value: "smart", label: t`Smart` },
+              { value: "mentions", label: t`Only when mentioned` },
+              { value: "everyone", label: t`Everyone` },
+            ]}
+            onValueChange={(value) => {
+              setParticipationMode(value);
+              if (value === "smart" && !coordinatorBotId) {
+                setCoordinatorBotId(selected[0] ?? null);
+              }
+            }}
+          />
+        </Field>
+        {participationMode === "smart" ? (
+          <Field>
+            <FieldLabel htmlFor={coordinatorId}>
+              <Trans>Default owner</Trans>
+            </FieldLabel>
+            <OptionSelect
+              id={coordinatorId}
+              value={coordinatorBotId}
+              options={selectedBots.map((bot) => ({ value: bot.id, label: bot.name }))}
+              onValueChange={setCoordinatorBotId}
+              required
+            />
+            <p className="text-body text-muted-foreground">
+              <Trans>Answers when no member fits the message.</Trans>
+            </p>
+          </Field>
+        ) : null}
+      </FieldGroup>
       <Button
         className="mt-5 w-full"
-        disabled={submitting || !validSelection(name, selected)}
+        disabled={
+          submitting ||
+          !validSelection(name, selected) ||
+          (participationMode === "smart" && !coordinatorBotId)
+        }
         onClick={() => void create()}
       >
         {submitting ? <Trans>Creating…</Trans> : <Trans>Create group</Trans>}
@@ -260,7 +340,7 @@ export function CreateGroupForm({
 }
 
 /** The group panel's one view at a time: what it shared, what it remembers, and who is in it. */
-export type GroupPanelTab = "files" | "memory" | "settings";
+export type GroupPanelTab = "files" | "memory" | "flows" | "settings";
 
 /**
  * A group's panel: the team above the files its chat shared, its shared notes and settings. Files
@@ -282,6 +362,9 @@ export function GroupPanel({
     name?: string;
     botIds?: string[];
     roles?: Record<string, string>;
+    participationMode?: GroupRoutingMode;
+    coordinatorBotId?: string | null;
+    routingPolicy?: Partial<GroupRoutingPolicy>;
   }) => Promise<void>;
   onRemove: () => Promise<void>;
   onClose: () => void;
@@ -297,6 +380,27 @@ export function GroupPanel({
   const [roles, setRoles] = useState<Record<string, string>>(() =>
     Object.fromEntries(group.members.map((member) => [member.botId, member.role ?? ""])),
   );
+  const [participationMode, setParticipationMode] = useState<GroupRoutingMode>(
+    group.participationMode,
+  );
+  const [coordinatorBotId, setCoordinatorBotId] = useState<string | null>(group.coordinatorBotId);
+  const [maxResponders, setMaxResponders] = useState(group.routingPolicy.maxResponders);
+  const [historyWindow, setHistoryWindow] = useState(group.routingPolicy.historyWindow);
+  const [timeoutSeconds, setTimeoutSeconds] = useState(
+    Math.round(group.routingPolicy.timeoutMs / 1000),
+  );
+  const [fallback, setFallback] = useState<GroupRoutingPolicy["fallback"]>(
+    group.routingPolicy.fallback,
+  );
+  const [guidance, setGuidance] = useState(group.routingPolicy.guidance);
+  const modeId = useId();
+  const coordinatorId = useId();
+  const maxRespondersId = useId();
+  const historyWindowId = useId();
+  const timeoutId = useId();
+  const fallbackId = useId();
+  const guidanceId = useId();
+  const selectedBots = selected.flatMap((id) => bots.find((bot) => bot.id === id) ?? []);
   // The panel can open on a cached group. A refreshed one replaces whatever was not edited, so a
   // save does not send the cached name or members back as a change.
   const [shownGroup, setShownGroup] = useState(group);
@@ -314,6 +418,27 @@ export function GroupPanel({
       }
       return next;
     });
+    if (participationMode === shownGroup.participationMode) {
+      setParticipationMode(group.participationMode);
+    }
+    if (coordinatorBotId === shownGroup.coordinatorBotId) {
+      setCoordinatorBotId(group.coordinatorBotId);
+    }
+    if (maxResponders === shownGroup.routingPolicy.maxResponders) {
+      setMaxResponders(group.routingPolicy.maxResponders);
+    }
+    if (historyWindow === shownGroup.routingPolicy.historyWindow) {
+      setHistoryWindow(group.routingPolicy.historyWindow);
+    }
+    if (timeoutSeconds === Math.round(shownGroup.routingPolicy.timeoutMs / 1000)) {
+      setTimeoutSeconds(Math.round(group.routingPolicy.timeoutMs / 1000));
+    }
+    if (fallback === shownGroup.routingPolicy.fallback) {
+      setFallback(group.routingPolicy.fallback);
+    }
+    if (guidance === shownGroup.routingPolicy.guidance) {
+      setGuidance(group.routingPolicy.guidance);
+    }
   }
   const [saving, setSaving] = useState(false);
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -344,6 +469,10 @@ export function GroupPanel({
 
   async function save() {
     if (saving) return;
+    if (participationMode === "smart" && !coordinatorBotId) {
+      setError(t`Choose a default owner before turning on smart replies.`);
+      return;
+    }
     setSaving(true);
     setError(null);
     const currentRoles = Object.fromEntries(
@@ -354,6 +483,20 @@ export function GroupPanel({
         ([botId, role]) => selected.includes(botId) && currentRoles[botId] !== role,
       ),
     );
+    const changedPolicy: Partial<GroupRoutingPolicy> = {};
+    if (maxResponders !== group.routingPolicy.maxResponders) {
+      changedPolicy.maxResponders = maxResponders;
+    }
+    if (historyWindow !== group.routingPolicy.historyWindow) {
+      changedPolicy.historyWindow = historyWindow;
+    }
+    if (timeoutSeconds * 1000 !== group.routingPolicy.timeoutMs) {
+      changedPolicy.timeoutMs = timeoutSeconds * 1000;
+    }
+    if (fallback !== group.routingPolicy.fallback) changedPolicy.fallback = fallback;
+    if (guidance.trim() !== group.routingPolicy.guidance) {
+      changedPolicy.guidance = guidance.trim();
+    }
     try {
       await onSave({
         name: name.trim() !== group.name ? name.trim() : undefined,
@@ -364,6 +507,11 @@ export function GroupPanel({
           ? undefined
           : selected,
         roles: Object.keys(changedRoles).length > 0 ? changedRoles : undefined,
+        participationMode:
+          participationMode !== group.participationMode ? participationMode : undefined,
+        coordinatorBotId:
+          coordinatorBotId !== group.coordinatorBotId ? coordinatorBotId : undefined,
+        routingPolicy: Object.keys(changedPolicy).length > 0 ? changedPolicy : undefined,
       });
     } catch (cause) {
       setError(errorText(cause, t`Could not save group`));
@@ -409,6 +557,9 @@ export function GroupPanel({
           <TabsTrigger value="memory" data-testid="group-tab-memory">
             <Trans>Memory</Trans>
           </TabsTrigger>
+          <TabsTrigger value="flows" data-testid="group-tab-flows">
+            <Trans>Flows</Trans>
+          </TabsTrigger>
           <TabsTrigger value="settings" data-testid="group-tab-settings">
             <Trans>Settings</Trans>
           </TabsTrigger>
@@ -418,6 +569,9 @@ export function GroupPanel({
         </TabsContent>
         <TabsContent keepMounted value="memory" className="pt-4">
           <SpaceMemorySection />
+        </TabsContent>
+        <TabsContent keepMounted value="flows" className="pt-4">
+          <SopList groupId={group.id} members={selectedBots} />
         </TabsContent>
         <TabsContent keepMounted value="settings" className="space-y-4 pt-4">
           <label htmlFor={nameId} className="block text-body text-muted-foreground">
@@ -433,14 +587,165 @@ export function GroupPanel({
           <MemberPicker
             bots={bots}
             selected={selected}
-            onChange={setSelected}
+            onChange={(next) => {
+              setSelected(next);
+              if (
+                participationMode === "smart" &&
+                (!coordinatorBotId || !next.includes(coordinatorBotId))
+              ) {
+                setCoordinatorBotId(next[0] ?? null);
+              }
+            }}
             roles={roles}
             onRoleChange={(botId, role) => setRoles((current) => ({ ...current, [botId]: role }))}
             onOpenBot={onOpenBot}
           />
+          <FieldGroup>
+            <Field>
+              <FieldLabel htmlFor={modeId}>
+                <Trans>Replies</Trans>
+              </FieldLabel>
+              <OptionSelect
+                id={modeId}
+                value={participationMode}
+                options={[
+                  { value: "smart", label: t`Smart` },
+                  { value: "mentions", label: t`Only when mentioned` },
+                  { value: "everyone", label: t`Everyone` },
+                ]}
+                onValueChange={(value) => {
+                  setParticipationMode(value);
+                  if (value === "smart" && !coordinatorBotId) {
+                    setCoordinatorBotId(selected[0] ?? null);
+                  }
+                }}
+              />
+            </Field>
+            {participationMode === "smart" ? (
+              <Field>
+                <FieldLabel htmlFor={coordinatorId}>
+                  <Trans>Default owner</Trans>
+                </FieldLabel>
+                <OptionSelect
+                  id={coordinatorId}
+                  value={coordinatorBotId}
+                  options={selectedBots.map((bot) => ({ value: bot.id, label: bot.name }))}
+                  onValueChange={setCoordinatorBotId}
+                  required
+                />
+                <p className="text-body text-muted-foreground">
+                  <Trans>Answers when no member fits the message.</Trans>
+                </p>
+              </Field>
+            ) : null}
+          </FieldGroup>
+          <details className="rounded-xl border border-border p-3">
+            <summary className="cursor-pointer text-body text-muted-foreground">
+              <Trans>Advanced</Trans>
+            </summary>
+            <FieldGroup className="mt-3">
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor={maxRespondersId}>
+                  <Trans>Max responders</Trans>
+                </FieldLabel>
+                <Input
+                  id={maxRespondersId}
+                  type="number"
+                  min={1}
+                  max={GROUP_ROUTING_MAX_RESPONDERS}
+                  value={maxResponders}
+                  onChange={(event) =>
+                    setMaxResponders(
+                      Math.max(
+                        1,
+                        Math.min(GROUP_ROUTING_MAX_RESPONDERS, Number(event.target.value) || 1),
+                      ),
+                    )
+                  }
+                  className="w-24 text-center"
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor={historyWindowId}>
+                  <Trans>Recent messages</Trans>
+                </FieldLabel>
+                <Input
+                  id={historyWindowId}
+                  type="number"
+                  min={0}
+                  max={GROUP_ROUTING_MAX_HISTORY}
+                  value={historyWindow}
+                  onChange={(event) =>
+                    setHistoryWindow(
+                      Math.max(
+                        0,
+                        Math.min(GROUP_ROUTING_MAX_HISTORY, Number(event.target.value) || 0),
+                      ),
+                    )
+                  }
+                  className="w-24 text-center"
+                />
+              </Field>
+              <Field orientation="horizontal">
+                <FieldLabel htmlFor={timeoutId}>
+                  <Trans>Timeout seconds</Trans>
+                </FieldLabel>
+                <Input
+                  id={timeoutId}
+                  type="number"
+                  min={GROUP_ROUTING_MIN_TIMEOUT_MS / 1000}
+                  max={GROUP_ROUTING_MAX_TIMEOUT_MS / 1000}
+                  value={timeoutSeconds}
+                  onChange={(event) =>
+                    setTimeoutSeconds(
+                      Math.max(
+                        GROUP_ROUTING_MIN_TIMEOUT_MS / 1000,
+                        Math.min(
+                          GROUP_ROUTING_MAX_TIMEOUT_MS / 1000,
+                          Number(event.target.value) || GROUP_ROUTING_MIN_TIMEOUT_MS / 1000,
+                        ),
+                      ),
+                    )
+                  }
+                  className="w-24 text-center"
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={fallbackId}>
+                  <Trans>When nobody fits</Trans>
+                </FieldLabel>
+                <OptionSelect
+                  id={fallbackId}
+                  value={fallback}
+                  options={[
+                    { value: "coordinator", label: t`Ask the default owner` },
+                    { value: "silence", label: t`Stay silent` },
+                  ]}
+                  onValueChange={setFallback}
+                />
+              </Field>
+              <Field>
+                <FieldLabel htmlFor={guidanceId}>
+                  <Trans>Guidance</Trans>
+                </FieldLabel>
+                <Textarea
+                  id={guidanceId}
+                  value={guidance}
+                  onChange={(event) => setGuidance(event.target.value)}
+                  maxLength={GROUP_ROUTING_MAX_GUIDANCE_LENGTH}
+                  rows={3}
+                  placeholder={t`For example, only the on-call bot answers alerts`}
+                />
+              </Field>
+            </FieldGroup>
+          </details>
           <Button
             className="mt-5 w-full"
-            disabled={saving || !validSelection(name, selected)}
+            disabled={
+              saving ||
+              !validSelection(name, selected) ||
+              (participationMode === "smart" && !coordinatorBotId)
+            }
             onClick={() => void save()}
           >
             {saving ? <Trans>Saving…</Trans> : <Trans>Save</Trans>}

@@ -1,12 +1,25 @@
-import type { Actor, Group, GroupMember, SpaceGroup } from "@rakazo/contracts";
-import { GROUP_MEMBER_MAX, GROUP_MEMBER_MIN, resolveBotAvatarSet } from "@rakazo/contracts";
-import { displayName } from "@rakazo/core";
+import type {
+  Actor,
+  Group,
+  GroupMember,
+  GroupRoutingMode,
+  GroupRoutingPolicyOverride,
+  SpaceGroup,
+} from "@rakazo/contracts";
+import {
+  GROUP_MEMBER_MAX,
+  GROUP_MEMBER_MIN,
+  GroupRoutingPolicyOverrideSchema,
+  resolveBotAvatarSet,
+} from "@rakazo/contracts";
+import { ClientError, displayName, mergeGroupRoutingPolicy } from "@rakazo/core";
 import { deletePageShareSecrets } from "../artifacts/page-shares.js";
 import {
   expireComputerExecutionLeases,
   restoreBotUnderComputerQuota,
 } from "../computers/computers.js";
 import type { Prisma, PrismaClient } from "../database/client.js";
+import { readJsonColumn } from "../database/json-column.js";
 import { IsolationError } from "../database/scope.js";
 import { withTransactionRetry } from "../database/transaction-retry.js";
 import { pageImageStorageKeys } from "../pages/page-images.js";
@@ -28,6 +41,9 @@ type GroupRecord = {
   userId: string;
   name: string;
   pinned: boolean;
+  participationMode: string;
+  coordinatorBotId: string | null;
+  routingPolicy: unknown;
   sectionId: string | null;
   archivedAt: Date | null;
   createdAt: Date;
@@ -51,7 +67,16 @@ type GroupRecord = {
 
 type SpaceGroupRecord = Pick<
   GroupRecord,
-  "id" | "spaceId" | "name" | "pinned" | "sectionId" | "updatedAt" | "members"
+  | "id"
+  | "spaceId"
+  | "name"
+  | "pinned"
+  | "participationMode"
+  | "coordinatorBotId"
+  | "routingPolicy"
+  | "sectionId"
+  | "updatedAt"
+  | "members"
 > & {
   thread: {
     reads: Array<{ unread: boolean; snoozedUntil: Date | null }>;
@@ -75,14 +100,34 @@ function mapGroupMembers(members: GroupRecord["members"]): GroupMember[] {
   }));
 }
 
+function resolvedRoutingPolicy(group: GroupRecord | SpaceGroupRecord) {
+  return mergeGroupRoutingPolicy(
+    {
+      id: group.id,
+      participationMode: group.participationMode,
+      coordinatorBotId: group.coordinatorBotId ?? null,
+    },
+    readJsonColumn(
+      GroupRoutingPolicyOverrideSchema,
+      group.routingPolicy,
+      { table: "chat_groups", column: "routingPolicy", id: group.id },
+      { fallback: {} },
+    ),
+  );
+}
+
 function mapGroup(group: GroupRecord): Group {
   if (!group.thread) throw new IsolationError("Group is missing its thread");
   const preview = previewFromBlocks(group.thread.messages[0]?.blocks);
+  const routingPolicy = resolvedRoutingPolicy(group);
   return {
     id: group.id,
     spaceId: group.spaceId,
     name: group.name,
     pinned: group.pinned,
+    participationMode: routingPolicy.mode,
+    coordinatorBotId: routingPolicy.coordinatorBotId,
+    routingPolicy,
     sectionId: group.sectionId,
     archivedAt: group.archivedAt?.toISOString() ?? null,
     members: mapGroupMembers(group.members),
@@ -97,11 +142,15 @@ function mapGroup(group: GroupRecord): Group {
 
 function mapSpaceGroup(group: SpaceGroupRecord): SpaceGroup {
   if (!group.thread) throw new IsolationError("Group is missing its thread");
+  const routingPolicy = resolvedRoutingPolicy(group);
   return {
     id: group.id,
     spaceId: group.spaceId,
     name: group.name,
     pinned: group.pinned,
+    participationMode: routingPolicy.mode,
+    coordinatorBotId: routingPolicy.coordinatorBotId,
+    routingPolicy,
     sectionId: group.sectionId,
     members: mapGroupMembers(group.members),
     preview: previewFromBlocks(group.thread.messages[0]?.blocks),
@@ -320,6 +369,9 @@ export function createGroupRepos(prisma: PrismaClient) {
           spaceId: true,
           name: true,
           pinned: true,
+          participationMode: true,
+          coordinatorBotId: true,
+          routingPolicy: true,
           sectionId: true,
           updatedAt: true,
           thread: { select: { id: true, reads: readStateFor(userId) } },
@@ -413,8 +465,25 @@ export function createGroupRepos(prisma: PrismaClient) {
 
     async createGroup(
       actor: Actor,
-      input: { name: string; botIds: string[]; roles?: Record<string, string> },
+      input: {
+        name: string;
+        botIds: string[];
+        roles?: Record<string, string>;
+        participationMode?: GroupRoutingMode;
+        coordinatorBotId?: string | null;
+        routingPolicy?: GroupRoutingPolicyOverride;
+      },
     ): Promise<Group> {
+      const nextBotIds = new Set(input.botIds);
+      if (input.coordinatorBotId && !nextBotIds.has(input.coordinatorBotId)) {
+        throw new ClientError("BAD_REQUEST", "The default owner must be a group member.");
+      }
+      if (input.participationMode === "smart" && !input.coordinatorBotId) {
+        throw new ClientError(
+          "BAD_REQUEST",
+          "Choose a default owner before turning on smart replies.",
+        );
+      }
       const members = await assertSpaceBots(prisma, actor, input.botIds);
       const created = await prisma.$transaction(async (tx) => {
         await lockSpaceForContentCreation(tx, {
@@ -426,6 +495,9 @@ export function createGroupRepos(prisma: PrismaClient) {
             spaceId: actor.spaceId,
             userId: actor.userId,
             name: displayName(input.name, ""),
+            participationMode: input.participationMode,
+            coordinatorBotId: input.coordinatorBotId,
+            routingPolicy: input.routingPolicy,
           },
         });
         await tx.chatGroupMember.createMany({
@@ -458,6 +530,9 @@ export function createGroupRepos(prisma: PrismaClient) {
         name?: string;
         botIds?: string[];
         roles?: Record<string, string>;
+        participationMode?: GroupRoutingMode;
+        coordinatorBotId?: string | null;
+        routingPolicy?: GroupRoutingPolicyOverride;
         expectedBotIds?: string[];
         pinned?: boolean;
         sectionId?: string | null;
@@ -505,6 +580,18 @@ export function createGroupRepos(prisma: PrismaClient) {
           if (unknown.length) {
             throw new IsolationError("a role was set for a bot outside the group");
           }
+        }
+        const nextCoordinator =
+          input.coordinatorBotId !== undefined ? input.coordinatorBotId : current.coordinatorBotId;
+        const nextMode = input.participationMode ?? current.participationMode;
+        if (nextCoordinator && !nextBotIds.has(nextCoordinator)) {
+          throw new ClientError("BAD_REQUEST", "The default owner must be a group member.");
+        }
+        if (nextMode === "smart" && !nextCoordinator) {
+          throw new ClientError(
+            "BAD_REQUEST",
+            "Choose a default owner before turning on smart replies.",
+          );
         }
         const removedBotIds = current.members
           .map((member) => member.botId)
@@ -556,6 +643,9 @@ export function createGroupRepos(prisma: PrismaClient) {
             updatedAt: new Date(),
             pinned: input.pinned,
             sectionId: input.sectionId,
+            participationMode: input.participationMode,
+            coordinatorBotId: input.coordinatorBotId,
+            routingPolicy: input.routingPolicy,
           },
         });
         const loaded = await tx.chatGroup.findFirstOrThrow({

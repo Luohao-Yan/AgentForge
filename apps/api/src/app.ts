@@ -161,6 +161,7 @@ import type { SpaceDeletionDeps } from "./spaces/space-deletion.js";
 import { afterSpaceDeparture } from "./spaces/space-departure.js";
 import { cspReportRoutes } from "./telemetry/csp-report.js";
 import { monitoringRoutes } from "./telemetry/monitoring.js";
+import { createGroupRouting } from "./threads/group-routing.js";
 import { mountWebhookHttpRoutes } from "./webhooks/webhook.js";
 
 // A stop that hands runs back is allowed 30 seconds before the process is killed.
@@ -679,6 +680,19 @@ async function buildApp(overrides: CreateAppOverrides): Promise<AppHandles> {
       runtime: meetingRuntime,
       resolveModel: executor.resolveModel,
       offline: meetingProvider?.describe().capabilities.offline === true,
+      billingEnabled: modelCreditsEnabled,
+    }),
+    groupRouting: createGroupRouting({
+      prisma,
+      runtime,
+      resolveModel: executor.resolveModel,
+      secretStore: secrets,
+      redactionSecrets: [
+        env.deploymentModelKey,
+        env.composioApiKey,
+        env.cursorApiKey,
+        process.env.TYPESAFE_API_KEY,
+      ].filter((value): value is string => Boolean(value)),
       billingEnabled: modelCreditsEnabled,
     }),
     speechSummary:

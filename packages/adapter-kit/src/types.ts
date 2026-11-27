@@ -1218,6 +1218,8 @@ export interface BackgroundJobPayloads {
   "approval.expire": { runId: string; effectId: string };
   /** The bot's call rang out: mark it missed if nobody answered. */
   "call.expire": { threadId: string; callId: string };
+  /** A stage outlived its timeout: ask a person to retry or cancel the process. */
+  "sop.step.timeout": { sopRunId: string; stepId: string; sopStepRunId: string };
   "history.compact": { threadId: string; userId?: string };
   /** Retry a failed post-clear purge without relying on deleted thread/run rows. */
   "memory.purge-history": {

@@ -38,6 +38,8 @@ describe("group routing eval", () => {
       expect(scenario.steps).toEqual([{ ask: expect.any(String), unaddressed: true }]);
       expect(scenario.group?.members.length).toBeGreaterThan(0);
       expect(Object.keys(scenario.group?.roles ?? {})).toContain("Assistant");
+      expect(scenario.group?.participationMode).toBe("smart");
+      expect(scenario.group?.coordinator).toBe("Assistant");
     }
   });
 

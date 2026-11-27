@@ -1,5 +1,5 @@
 import type { SandboxProvider } from "@rakazo/adapter-kit";
-import type { Actor, MessageBlock } from "@rakazo/contracts";
+import type { Actor, GroupMessageRouting, MessageBlock } from "@rakazo/contracts";
 import { callClientNonce } from "@rakazo/core";
 import type * as MessageQuoteModule from "@rakazo/core/message-quote";
 import { flush } from "@rakazo/core/test-async";
@@ -4698,6 +4698,168 @@ describe("sendThreadMessage", () => {
         payload: expect.objectContaining({ replyQuote: "just this span" }),
       }),
     });
+  });
+  it("writes the routing decision and wakes only the chosen member", async () => {
+    let messageSeq = 0;
+    let eventSeq = 0;
+    const tx = {
+      space: { findUnique: vi.fn(async () => null) },
+      user: { findMany: vi.fn().mockResolvedValue([]) },
+      spaceMember: { count: vi.fn().mockResolvedValue(1) },
+      thread: {
+        update: vi.fn(async ({ data }: { data: { nextMessageSeq?: unknown } }) =>
+          data.nextMessageSeq ? { nextMessageSeq: ++messageSeq } : { nextEventSeq: ++eventSeq },
+        ),
+      },
+      message: {
+        create: vi.fn().mockResolvedValue({
+          id: "msg-1",
+          threadId: "thread-1",
+          seq: 1,
+          role: "user",
+          blocks: [{ kind: "text", text: "who owns this?" }],
+          botId: null,
+          replyToMessageId: null,
+          replyQuote: null,
+          runId: null,
+          createdAt: new Date(),
+        }),
+      },
+      run: {
+        findMany: vi.fn().mockResolvedValue([]),
+        create: vi
+          .fn()
+          .mockResolvedValue({ id: "run-a", taskId: "task-a", botId: "bot-a", status: "queued" }),
+      },
+      task: { create: vi.fn().mockResolvedValue({ id: "task-a" }) },
+      event: {
+        create: vi.fn().mockResolvedValue({ id: "event-1", seq: 1, createdAt: new Date() }),
+      },
+      steeringMessage: { create: vi.fn() },
+      chatGroup: {
+        findFirst: vi.fn().mockResolvedValue({
+          id: "group-1",
+          members: [
+            { bot: { id: "bot-a", name: "Alpha", color: null } },
+            { bot: { id: "bot-b", name: "Beta", color: null } },
+          ],
+        }),
+        update: vi.fn().mockResolvedValue({ id: "group-1" }),
+      },
+      $executeRaw: vi.fn(async () => 0),
+      $queryRaw: vi.fn().mockResolvedValue([{ id: "group-1" }]),
+    };
+    const prisma = {
+      message: { findUnique: vi.fn().mockResolvedValue(null) },
+      $transaction: vi.fn(async (callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaClient;
+    const actor = { spaceId: "workspace-1", userId: "user-1" } as Actor;
+    const target = {
+      kind: "group",
+      groupId: "group-1",
+      groupName: "Group",
+      threadId: "thread-1",
+      members: [],
+      memberBotIds: ["bot-a", "bot-b"],
+    } satisfies ThreadTarget;
+    const routing = {
+      policy: {
+        mode: "smart",
+        coordinatorBotId: "bot-a",
+        maxResponders: 1,
+        historyWindow: 20,
+        timeoutMs: 15_000,
+        fallback: "coordinator",
+        guidance: "",
+      },
+      intent: "question",
+      responders: [{ botId: "bot-a", reason: "Backend" }],
+      expectsReply: true,
+      fallback: false,
+    } satisfies GroupMessageRouting;
+    const resolveGroupTargets = vi.fn(async () => ({
+      botIds: ["bot-a"],
+      namesNobody: false,
+      routing,
+    }));
+
+    const result = await sendThreadMessage(
+      {
+        prisma,
+        sandbox: {} as never,
+        events: { notify: vi.fn().mockResolvedValue(undefined) } as never,
+        jobs: { enqueue: vi.fn().mockResolvedValue(undefined) } as never,
+      },
+      actor,
+      target,
+      { text: "who owns this?", clientNonce: "nonce-routed" },
+      undefined,
+      undefined,
+      resolveGroupTargets,
+    );
+
+    expect(resolveGroupTargets).toHaveBeenCalledOnce();
+    expect(result).toMatchObject({ runId: "run-a", taskId: "task-a" });
+    expect(tx.message.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ routing }),
+    });
+    expect(tx.run.create).toHaveBeenCalledTimes(1);
+    expect(tx.run.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ botId: "bot-a", groupReplyOptional: false }),
+    });
+  });
+
+  it("replays a recorded group send without routing again", async () => {
+    const prisma = {
+      message: {
+        findUnique: vi.fn(async () => ({
+          id: "msg-1",
+          threadId: "thread-1",
+          seq: 1,
+          role: "user",
+          blocks: [{ kind: "text", text: "who owns this?" }],
+          botId: null,
+          replyToMessageId: null,
+          replyQuote: null,
+          runId: null,
+          sourceRuns: [{ id: "run-a", taskId: "task-a", status: "queued" }],
+          createdAt: new Date(),
+        })),
+      },
+      event: { findFirst: vi.fn(async () => null) },
+      run: { findMany: vi.fn(async () => []) },
+      steeringMessage: { findFirst: vi.fn(async () => null) },
+      $transaction: vi.fn(),
+    } as unknown as PrismaClient;
+    const actor = { spaceId: "workspace-1", userId: "user-1" } as Actor;
+    const target = {
+      kind: "group",
+      groupId: "group-1",
+      groupName: "Group",
+      threadId: "thread-1",
+      members: [],
+      memberBotIds: ["bot-a", "bot-b"],
+    } satisfies ThreadTarget;
+    const resolveGroupTargets = vi.fn();
+
+    await expect(
+      sendThreadMessage(
+        {
+          prisma,
+          sandbox: {} as never,
+          events: { notify: vi.fn().mockResolvedValue(undefined) } as never,
+          jobs: { enqueue: vi.fn().mockResolvedValue(undefined) } as never,
+        },
+        actor,
+        target,
+        { text: "who owns this?", clientNonce: "nonce-routed" },
+        undefined,
+        undefined,
+        resolveGroupTargets,
+      ),
+    ).resolves.toMatchObject({ runId: "run-a", taskId: "task-a" });
+    expect(resolveGroupTargets).not.toHaveBeenCalled();
+    expect(prisma.$transaction).not.toHaveBeenCalled();
   });
 });
 

@@ -72,6 +72,7 @@ import {
 import type { RouterContext } from "./context.js";
 import {
   botsRunOwnModels,
+  botsWithRunnableModels,
   HEARTBEAT,
   modelSetup,
   THREAD_MESSAGE_PAGE_SIZE,
@@ -149,7 +150,9 @@ export function threadsRoutes(ctx: RouterContext) {
     // A bot with its own runnable model needs no main model, and stopping work needs none.
     const replied =
       target.kind === "group" ? await replyParentBotId(deps.prisma, target, input) : undefined;
+    const groupRouting = target.kind === "group" ? deps.groupRouting : undefined;
     const noModel =
+      !groupRouting &&
       setup.needsModel &&
       !(await botsRunOwnModels(deps, actor, sendTargetBotIds(target, input, replied)));
     if (noModel && !isStopMessage(input)) {
@@ -188,6 +191,37 @@ export function threadsRoutes(ctx: RouterContext) {
       },
       takeoverReleaser(deps, actor, target),
       startRoutines,
+      groupRouting && target.kind === "group"
+        ? async () => {
+            const runnableBotIds = await botsWithRunnableModels(
+              deps,
+              actor,
+              target.members.map((member) => member.botId),
+            );
+            const routed = await groupRouting.route({
+              actor,
+              target: {
+                groupId: target.groupId,
+                threadId: target.threadId,
+                groupName: target.groupName,
+                members: target.members,
+                participationMode: target.participationMode ?? "everyone",
+                coordinatorBotId: target.coordinatorBotId ?? null,
+                routingPolicy: target.routingPolicy ?? null,
+              },
+              input: {
+                text: input.text,
+                mentions: input.mentions,
+                replyToBotId: replied,
+              },
+              runnableBotIds,
+            });
+            if (setup.needsModel && routed.botIds.some((botId) => !runnableBotIds.has(botId))) {
+              throw new ORPCError("BAD_REQUEST", { message: MODEL_REQUIRED_SEND_ERROR });
+            }
+            return routed;
+          }
+        : undefined,
     ).catch((error: unknown) => {
       if (error instanceof AttachmentValidationError) {
         throw new ClientError("BAD_REQUEST", error.message);

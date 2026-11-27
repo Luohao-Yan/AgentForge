@@ -2,7 +2,11 @@ import { BOT_MESSAGE_MAX_HOPS } from "@rakazo/core";
 import type { PrismaClient } from "@rakazo/db";
 import { RunHistoryWriteError } from "@rakazo/db";
 import { describe, expect, it, vi } from "vitest";
-import { handoffToGroupBot, loadBotGroupDirectory } from "./group-handoff.js";
+import {
+  handoffToGroupBot,
+  handoffToGroupBotInTransaction,
+  loadBotGroupDirectory,
+} from "./group-handoff.js";
 
 const run = {
   id: "run-a",
@@ -73,6 +77,50 @@ function harness(
 }
 
 describe("group handoff ownership", () => {
+  it("refuses to hand a stage to the bot that owns it", async () => {
+    const { deps, runCreate } = harness([{ kind: "text", text: "user request" }]);
+    await expect(
+      handoffToGroupBot(deps as never, run, "group-1", {
+        bot_id: "bot-a",
+        message: "Again",
+      }),
+    ).resolves.toEqual({ error: "cannot hand off to yourself" });
+    expect(runCreate).not.toHaveBeenCalled();
+  });
+
+  it("lets a SOP stage hand work to the same bot", async () => {
+    const { deps, runCreate, tx } = harness([{ kind: "text", text: "user request" }]);
+    await expect(
+      handoffToGroupBotInTransaction(tx as never, deps as never, run, "group-1", {
+        bot_id: "bot-a",
+        message: "Next stage",
+        allowSelf: true,
+      }),
+    ).resolves.toMatchObject({ ok: true, botId: "bot-a" });
+    expect(runCreate).toHaveBeenCalledOnce();
+  });
+
+  it("runs the next stage with the full prompt while the group shows only the handoff", async () => {
+    const { deps, messageCreate, tx } = harness([{ kind: "text", text: "user request" }]);
+    await expect(
+      handoffToGroupBot(deps as never, run, "group-1", {
+        bot_id: "bot-b",
+        message: "Visible stage",
+        prompt: "Full model prompt",
+      }),
+    ).resolves.toMatchObject({ ok: true });
+    expect(tx.task.create).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ prompt: "Full model prompt" }) }),
+    );
+    expect(messageCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          blocks: [expect.objectContaining({ kind: "handoff", text: "Visible stage" })],
+        }),
+      }),
+    );
+  });
+
   it("marks a new ownership transfer as a follow-up with a chain hop", async () => {
     const { deps, messageCreate, runCreate } = harness([{ kind: "text", text: "user request" }]);
 

@@ -21,6 +21,8 @@ export const REACTION_SILENT_REPLY_GUIDANCE = `The user reacted with an emoji to
 
 export const GROUP_UNADDRESSED_REPLY_GUIDANCE = `This message went to every member of the group and names nobody. Members decide at about the same time, so do not count on seeing the others' replies. Before using any tools, decide whether it is for you. Answer when it falls within your own description, or when it asks each member to reply. Stay silent when it fits another member's description better, or when no member's description fits it and you are not the first member listed. To stay silent, the entire final assistant reply must be exactly ${NO_RESPONSE}, with no tool calls, never a dot, a placeholder or an empty message.`;
 
+export const GROUP_OWNED_REPLY_GUIDANCE = `This message is for you. Reply with the result. The entire final assistant reply must not be ${NO_RESPONSE}, never a dot, a placeholder or an empty message.`;
+
 /** Runs nobody is waiting on: routines, reactions, and deliveries from outside, such as webhooks. */
 export function runAllowsSilentEmpty(trigger: string): boolean {
   return (

@@ -425,6 +425,7 @@ export async function resolveRunCapabilities(
         conversationThread.groupId,
         { id: bot.id, name: bot.name },
         Boolean(people),
+        !run.groupReplyOptional,
       )
     : undefined;
   const hasMessagingIdentity = deps.messaging ? await deps.messaging.hasIdentity(bot.id) : false;
@@ -641,6 +642,10 @@ export async function selectRunTools(
 ) {
   const { contextStrategy, paidServices } = services;
   const { deps, run, runId } = hold;
+  // A stage is an ordinary follow-up run; its only marker is the step row that points at it.
+  const sopStage = Boolean(
+    await deps.prisma.sopStepRun.findUnique({ where: { runId }, select: { id: true } }),
+  );
   const { checkpointLoadError, turnCheckpoint } = parts.saved;
   const {
     bot,
@@ -757,6 +762,7 @@ export async function selectRunTools(
       emailInbox,
       emailClaimable: Boolean(deps.inboundEmailDomain) && !emailName && run.userId === bot.userId,
       emailSend: Boolean(deps.email),
+      sopStage,
     }).filter(
       (tool) => tool.name !== "run_subagent" || backgroundHelpersAllowed({ trigger: run.trigger }),
     ),

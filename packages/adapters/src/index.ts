@@ -316,6 +316,7 @@ export * from "./secrets/secret-persistence.js";
 export * from "./secrets/secret-store-factory.js";
 export * from "./secrets/secrets.js";
 export * from "./secrets/vault/page-share-secrets.js";
+export * from "./secrets/vault/redaction-set.js";
 export { listVaultItemUses } from "./secrets/vault/vault-activity.js";
 export {
   migrateVaultValues,
@@ -326,6 +327,8 @@ export {
 } from "./secrets/vault/vault-values.js";
 export * from "./secrets/wrapped-env.js";
 export * from "./server/server-foundation.js";
+export * from "./sops/sop-dto.js";
+export * from "./sops/sop-run.js";
 export * from "./storage/artifact-store-factory.js";
 export * from "./storage/artifacts.js";
 export * from "./storage/home.js";

@@ -59,6 +59,9 @@ vi.mock("./GroupFilesList", () => ({
 vi.mock("./KnowledgeSection", () => ({
   SpaceMemorySection: () => <p>Shared memory notes</p>,
 }));
+vi.mock("./sops/SopList", () => ({
+  SopList: ({ groupId }: { groupId: string }) => <p>Flows for {groupId}</p>,
+}));
 
 import { GroupPanel } from "./GroupPanel";
 
@@ -69,6 +72,17 @@ const group: Group = {
   pinned: false,
   sectionId: null,
   archivedAt: null,
+  participationMode: "everyone",
+  coordinatorBotId: null,
+  routingPolicy: {
+    mode: "everyone",
+    coordinatorBotId: null,
+    maxResponders: 1,
+    historyWindow: 20,
+    timeoutMs: 15_000,
+    fallback: "coordinator",
+    guidance: "",
+  },
   members: [
     { botId: "bot-1", name: "Researcher", color: "blue" },
     { botId: "bot-2", name: "Writer", color: "green" },

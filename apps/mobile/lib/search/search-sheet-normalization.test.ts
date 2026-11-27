@@ -27,6 +27,17 @@ const group: SpaceGroup = {
   id: "group-1",
   name: "Cafe\u0301 team",
   preview: "Weekly résumé",
+  participationMode: "everyone",
+  coordinatorBotId: null,
+  routingPolicy: {
+    mode: "everyone",
+    coordinatorBotId: null,
+    maxResponders: 1,
+    historyWindow: 20,
+    timeoutMs: 15_000,
+    fallback: "coordinator",
+    guidance: "",
+  },
   members: [],
 };
 const spaces: InboxSpace[] = [
