@@ -31,7 +31,7 @@ export type EmulatedGithubRelease = {
 /** Seeded rakazo releases so evals succeed without the public internet. */
 export const DEFAULT_RAKAZO_EMULATED_RELEASES: readonly EmulatedGithubRelease[] = [
   {
-    owner: "elie222",
+    owner: "Luohao-Yan",
     repo: "rakazo",
     tag: "v0.4.2",
     name: "v0.4.2 — routine tools + connector emulators",
@@ -40,7 +40,7 @@ export const DEFAULT_RAKAZO_EMULATED_RELEASES: readonly EmulatedGithubRelease[] 
     htmlUrl: "https://github.com/Luohao-Yan/rakazo/releases/tag/v0.4.2",
   },
   {
-    owner: "elie222",
+    owner: "Luohao-Yan",
     repo: "rakazo",
     tag: "v0.4.1",
     name: "v0.4.1 — computer + plugin guidance",
@@ -86,7 +86,7 @@ export function assessReleaseWatchRoutinePrompt(prompt: string): {
     };
   }
 
-  const mentionsRepo = /rakazo|elie222/i.test(text);
+  const mentionsRepo = /rakazo|luohao-yan/i.test(text);
   const mentionsReleases = /release/i.test(text);
   const mentionsGithubTool =
     /GITHUB_LIST_RELEASES|GITHUB_GET_RELEASE|list(?:\s+\w+){0,4}\s+releases|github\s+(tool|integration|plugin|connector|api)/i.test(

@@ -105,7 +105,7 @@ describe("fetchLinuxUpdateSignature", () => {
       "signature\n",
     );
     expect(fetchUrl).toHaveBeenCalledWith(
-      "https://github.com/elie222/rakazo/releases/download/v1.2.3/AgentForge-1.2.3.AppImage.sig",
+      "https://github.com/Luohao-Yan/rakazo/releases/download/v1.2.3/AgentForge-1.2.3.AppImage.sig",
       expect.any(AbortSignal),
     );
   });

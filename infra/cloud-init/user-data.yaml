@@ -13,5 +13,5 @@ write_files:
 
 runcmd:
   - mkdir -p /opt/rakazo
-  - curl -fsSL --retry 5 --retry-all-errors -o /opt/rakazo/setup-server.sh https://raw.githubusercontent.com/elie222/rakazo/main/infra/cloud-init/setup-server.sh
+  - curl -fsSL --retry 5 --retry-all-errors -o /opt/rakazo/setup-server.sh https://raw.githubusercontent.com/Luohao-Yan/rakazo/main/infra/cloud-init/setup-server.sh
   - bash /opt/rakazo/setup-server.sh

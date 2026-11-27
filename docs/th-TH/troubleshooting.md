@@ -26,7 +26,7 @@ settings needed. Do not disable authentication or URL validation to bypass the e
 ```
 
 ตรวจคำสั่งที่เสนอก่อนรัน ถ้าคู่มือนี้แก้ข้อผิดพลาดไม่ได้
-[รายงาน bug](https://github.com/elie222/rakazo/issues) พร้อมรหัสข้อผิดพลาด เวอร์ชัน
+[รายงาน bug](https://github.com/Luohao-Yan/rakazo/issues) พร้อมรหัสข้อผิดพลาด เวอร์ชัน
 วิธีติดตั้ง และขั้นตอนทำซ้ำ ลบ secret และข้อมูลส่วนตัวออกก่อน
 
 ## MCP OAuth redirect ไม่ตรง

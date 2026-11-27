@@ -91,11 +91,11 @@ WHERE "connectorId" = 'pipedream' AND "status" = 'connected' AND "providerRef" =
 
 `.github/workflows/publish-server-image.yml` เผยแพร่ไปที่ `ghcr.io/<owner>/<repo>/…` ซึ่งได้มาจาก `${{ github.repository }}` ไม่ได้ hardcode CI ของ fork จึงเผยแพร่ลง namespace ของ fork เอง สำหรับ repository นี้คือ:
 
-| Image                             | เนื้อหา                                                        |
-| --------------------------------- | ------------------------------------------------------------ |
-| `ghcr.io/elie222/rakazo/app`      | api, worker, web และ sandbox supervisor: image เดียว หลายคำสั่ง |
-| `ghcr.io/elie222/rakazo/computer` | Linux desktop ที่ใช้เป็น computer ของแต่ละ bot                    |
-| `ghcr.io/elie222/rakazo/updater`  | updater sidecar พร้อม Docker CLI                              |
+| Image                                | เนื้อหา                                                        |
+| ------------------------------------ | ------------------------------------------------------------ |
+| `ghcr.io/luohao-yan/rakazo/app`      | api, worker, web และ sandbox supervisor: image เดียว หลายคำสั่ง |
+| `ghcr.io/luohao-yan/rakazo/computer` | Linux desktop ที่ใช้เป็น computer ของแต่ละ bot                    |
+| `ghcr.io/luohao-yan/rakazo/updater`  | updater sidecar พร้อม Docker CLI                              |
 
 `infra/compose/docker-compose.images.yml` คือทางที่ไม่ต้องมี checkout สำหรับ tag ของ app และ computer เหล่านั้น พร้อม Postgres supervisor รันจาก image ของ app บนเครือข่ายภายในเท่านั้น (ไม่มี image supervisor ที่เผยแพร่แยก และไม่มี port บนเครื่อง) production Compose (`docker-compose.prod.yml`) ก็ pull tag ของ app เดียวกันได้เมื่อตั้ง `RAKAZO_IMAGE_TAG` เป็นค่าที่เผยแพร่แล้ว
 
@@ -212,7 +212,7 @@ fetch("http://127.0.0.1:7092/rollback", {
 }).catch(error => { console.error(error.message); process.exitCode = 1; });'
 ```
 
-ถ้าจะอัปเดตรุ่นเสถียรด้วยมือด้วยคำสั่งที่สอง ให้เปลี่ยน path เป็น `/apply` เพิ่ม `"content-type": "application/json"` ใน headers และเพิ่ม `body: JSON.stringify({repoUrl: "https://github.com/elie222/rakazo", branch: "main"})` ใน option ของ fetch repository ทางการยังเลือก release เสถียร `main` ตรงนี้ไม่ได้เลือก image ที่ build จาก main ให้ profile updater รันอยู่โดยตั้งช่วงเวลาเป็น `0` ถ้าต้องการใช้เฉพาะตัวควบคุมด้วยมือเหล่านี้ `/apply` ที่ผู้ดูแลระบบสั่งเองไม่ผ่านด่านตรวจ source รุ่นเสถียรของตัวตั้งเวลา จึงควรอ่าน release notes และตรวจความเข้ากันได้ของฐานข้อมูลก่อนย้าย build แบบ edge หรือที่ไม่รู้จักไปเป็นรุ่นเสถียรด้วยมือ อ่านคำแนะนำการกู้คืนในผลลัพธ์ถ้าการอัปเดตหรือ rollback ล้มเหลว ทั้งสองอย่างไม่ย้อน migration ของฐานข้อมูล
+ถ้าจะอัปเดตรุ่นเสถียรด้วยมือด้วยคำสั่งที่สอง ให้เปลี่ยน path เป็น `/apply` เพิ่ม `"content-type": "application/json"` ใน headers และเพิ่ม `body: JSON.stringify({repoUrl: "https://github.com/Luohao-Yan/rakazo", branch: "main"})` ใน option ของ fetch repository ทางการยังเลือก release เสถียร `main` ตรงนี้ไม่ได้เลือก image ที่ build จาก main ให้ profile updater รันอยู่โดยตั้งช่วงเวลาเป็น `0` ถ้าต้องการใช้เฉพาะตัวควบคุมด้วยมือเหล่านี้ `/apply` ที่ผู้ดูแลระบบสั่งเองไม่ผ่านด่านตรวจ source รุ่นเสถียรของตัวตั้งเวลา จึงควรอ่าน release notes และตรวจความเข้ากันได้ของฐานข้อมูลก่อนย้าย build แบบ edge หรือที่ไม่รู้จักไปเป็นรุ่นเสถียรด้วยมือ อ่านคำแนะนำการกู้คืนในผลลัพธ์ถ้าการอัปเดตหรือ rollback ล้มเหลว ทั้งสองอย่างไม่ย้อน migration ของฐานข้อมูล
 
 การอัปเดตแอปไม่ได้แทนที่ตัว updater เอง ไฟล์ Compose เวอร์ชันหลักของ Postgres หรือคอนเทนเนอร์ bot computer ที่มีอยู่ อ่าน release notes เพื่อดูการเปลี่ยนแปลงที่ต้องตั้งค่าด้วยมือ และเก็บ backup ฐานข้อมูลไว้: การกู้ image ของแอปไม่เคยย้อน migration ของฐานข้อมูล
 การตั้งเวลาตรวจ source commit ของทุกบริการแอปที่รันอยู่ในแผนการอัปเดต เทียบกับ release tag เสถียรทางการ ก่อน pull หรือ recreate อะไร API ที่เป็นปัจจุบันตัวเดียวไม่พอ: บริการอื่นที่ล้าสมัยหรือหายไปจะถูกปรับให้ตรง โดยคงค่าตรึง release ก่อนหน้าไว้เมื่อ release ที่เลือกไม่เปลี่ยน build แบบ `edge`, prerelease หรือที่ไม่รู้จัก จะไม่ถูกแทนที่ด้วย release เสถียรที่เก่ากว่าโดยอัตโนมัติ แม้จะแก้ `.env` ให้เป็น `latest`
